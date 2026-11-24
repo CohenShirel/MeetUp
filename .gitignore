@@ -1,0 +1,16 @@
+# Secret environment variables
+.env
+
+# React dependencies and build output
+node_modules/
+build/
+
+# Python generated files
+__pycache__/
+*.pyc
+.venv/
+
+# Editor and operating-system files
+.vscode/
+.DS_Store
+Thumbs.db
