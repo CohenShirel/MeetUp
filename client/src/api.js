@@ -1,0 +1,82 @@
+// פניות לשרת MeetUp
+
+const SERVER_URL =
+  process.env.REACT_APP_SERVER_URL || 'http://localhost:8000';
+
+
+// שליחת בקשה לשרת והחזרת התשובה, או זריקת שגיאה עם הודעה בעברית
+async function request(path, { method = 'GET', body, token } = {}) {
+  const headers = {};
+
+  if (body) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  let response;
+
+  try {
+    response = await fetch(`${SERVER_URL}${path}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined
+    });
+
+  } catch (error) {
+    console.error('Server request failed:', error);
+
+    throw new Error('לא ניתן להתחבר לשרת');
+  }
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(errorMessage(data));
+  }
+
+  return data;
+}
+
+
+// המרת שגיאת השרת להודעה אחת שניתן להציג למשתמשת
+function errorMessage(data) {
+  if (typeof data.detail === 'string') {
+    return data.detail;
+  }
+
+  if (Array.isArray(data.detail) && data.detail.length > 0) {
+    return 'יש לבדוק את הפרטים שהוזנו';
+  }
+
+  return 'אירעה שגיאה';
+}
+
+
+// US 89 – יצירת חשבון משתמש חדש
+export function register(details) {
+  return request('/api/register', { method: 'POST', body: details });
+}
+
+
+// US 88 – התחברות למערכת באמצעות חשבון קיים
+export function login(credentials) {
+  return request('/api/login', { method: 'POST', body: credentials });
+}
+
+
+// US 90 – צפייה בפרופיל המשתמש
+export function fetchMyProfile(token) {
+  return request('/api/users/me', { token });
+}
+
+
+// US 92 – חיפוש משתמשים לפי כתובת דוא"ל
+export function searchUserByEmail(email, token) {
+  return request(
+    `/api/users/search?email=${encodeURIComponent(email)}`,
+    { token }
+  );
+}

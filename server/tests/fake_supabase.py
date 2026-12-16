@@ -1,0 +1,92 @@
+"""חיקוי פשוט של לקוח Supabase, לשימוש בדיקות היחידה."""
+
+import uuid
+from datetime import datetime, timezone
+
+
+class FakeResponse:
+    """תשובה בעלת אותו מבנה כמו תשובת Supabase האמיתית."""
+
+    def __init__(self, data):
+        self.data = data
+
+
+class FakeQuery:
+    """בונה שאילתה המחקה את שרשור הפקודות של Supabase."""
+
+    def __init__(self, rows):
+        self._rows = rows
+        self._columns = None
+        self._filters = []
+        self._limit = None
+
+    def select(self, columns="*"):
+        self._columns = columns
+        return self
+
+    def eq(self, column, value):
+        self._filters.append((column, value))
+        return self
+
+    def limit(self, count):
+        self._limit = count
+        return self
+
+    def _project(self, row):
+        if not self._columns or self._columns == "*":
+            return dict(row)
+
+        names = [name.strip() for name in self._columns.split(",")]
+
+        return {name: row.get(name) for name in names}
+
+    def execute(self):
+        matches = [
+            row
+            for row in self._rows
+            if all(
+                str(row.get(column)) == str(value)
+                for column, value in self._filters
+            )
+        ]
+
+        if self._limit is not None:
+            matches = matches[:self._limit]
+
+        return FakeResponse([self._project(row) for row in matches])
+
+
+class FakeTable:
+    """טבלה המחזיקה את השורות בזיכרון."""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    def select(self, columns="*"):
+        return FakeQuery(self.rows).select(columns)
+
+    def insert(self, values):
+        row = dict(values)
+
+        row.setdefault("id", str(uuid.uuid4()))
+        row.setdefault(
+            "created_at",
+            datetime.now(timezone.utc).isoformat()
+        )
+
+        self.rows.append(row)
+
+        return FakeQuery([row]).select("*")
+
+
+class FakeSupabaseClient:
+    """לקוח מזויף המחזיק טבלאות בזיכרון."""
+
+    def __init__(self):
+        self.tables = {"users": FakeTable([])}
+
+    def table(self, name):
+        if name not in self.tables:
+            self.tables[name] = FakeTable([])
+
+        return self.tables[name]
