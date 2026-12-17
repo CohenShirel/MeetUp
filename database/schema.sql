@@ -63,3 +63,27 @@ end $$;
 -- אבטחה: הגישה לטבלה נעשית אך ורק דרך השרת, באמצעות המפתח הסודי.
 -- הפעלת RLS ללא מדיניות חוסמת גישה ישירה מהדפדפן.
 alter table public.users enable row level security;
+
+
+-- ============================================================
+-- US 113: events – אירועים
+-- ============================================================
+
+-- טבלת האירועים. המשתמשת שיצרה את האירוע היא המארגנת שלו.
+-- העמודה status משמשת גם את US 115 (אין עריכה של אירוע מבוטל) ואת US 116 (ביטול).
+create table if not exists public.events (
+    id            uuid        primary key default gen_random_uuid(),
+    name          text        not null check (char_length(btrim(name)) between 1 and 100),
+    description   text        not null check (char_length(btrim(description)) between 1 and 2000),
+    organizer_id  uuid        not null references public.users (id) on delete cascade,
+    status        text        not null default 'active' check (status in ('active', 'cancelled')),
+    created_at    timestamptz not null default now(),
+    updated_at    timestamptz
+);
+
+-- רשימת "האירועים שלי" נשלפת לפי המארגנת
+create index if not exists events_organizer_id_idx
+    on public.events (organizer_id);
+
+-- גישה דרך השרת בלבד, כמו בטבלת המשתמשים
+alter table public.events enable row level security;
