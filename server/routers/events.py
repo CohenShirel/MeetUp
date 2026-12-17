@@ -4,13 +4,14 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 import event_repository
 import group_repository
+import invitation_repository
 from errors import DatabaseError
 from event_access import (
     database_error,
     event_not_found,
-    find_event_or_404,
     is_organizer,
     require_active,
+    require_event_access,
     require_organizer
 )
 from models import (
@@ -126,19 +127,39 @@ def create_event(
 
 # ---------------------------------------------------------------------------
 # US 113 – האירועים שאני מארגנת
+# US 126 – והאירועים שאישרתי את ההזמנה אליהם
 # ---------------------------------------------------------------------------
 
 @router.get("/mine", response_model=list[EventDetails])
 def list_my_events(current_user: dict = Depends(get_current_user)):
-    """מחזיר את האירועים שהמשתמשת המחוברת מארגנת."""
+    """מחזיר את האירועים שהמשתמשת מארגנת או אישרה, מהחדש לישן.
+
+    US 126 קריטריון 7: אירוע שאין לה גישה אליו לא מופיע ברשימה.
+    קריטריון 11 (US 116 קריטריון 6): אירוע מבוטל לא מופיע למוזמנות.
+    """
 
     try:
-        events = event_repository.list_by_organizer(current_user["id"])
+        organized = event_repository.list_by_organizer(current_user["id"])
+        accepted = event_repository.list_by_ids(
+            invitation_repository.list_accepted_event_ids(current_user["id"])
+        )
 
     except DatabaseError as error:
         raise database_error() from error
 
-    return [_to_details(event, current_user) for event in events]
+    events = {str(event["id"]): event for event in organized}
+
+    for event in accepted:
+        if event.get("status") != "cancelled":
+            events.setdefault(str(event["id"]), event)
+
+    ordered = sorted(
+        events.values(),
+        key=lambda event: str(event.get("created_at") or ""),
+        reverse=True
+    )
+
+    return [_to_details(event, current_user) for event in ordered]
 
 
 # ---------------------------------------------------------------------------
@@ -150,17 +171,13 @@ def get_event(
     event_id: str,
     current_user: dict = Depends(get_current_user)
 ):
-    """מחזיר את פרטי האירוע למארגנת שלו.
+    """מחזיר את פרטי האירוע למארגנת ולמוזמנות שאישרו (US 126).
 
-    עד שיהיו הזמנות (US 126), רק המארגנת רשאית לצפות. כל משתמשת אחרת
-    מקבלת 404, כדי לא לחשוף שהאירוע קיים.
+    כל משתמשת אחרת מקבלת 404, כדי לא לחשוף שהאירוע קיים.
+    US 114 קריטריון קבלה 6: חברות בקבוצה לא נותנת גישה לאירוע.
     """
 
-    event = find_event_or_404(event_id)
-
-    # US 114 קריטריון קבלה 6: חברות בקבוצה לא נותנת גישה לאירוע
-    if not is_organizer(event, current_user):
-        raise event_not_found()
+    event = require_event_access(event_id, current_user)
 
     try:
         groups = _event_groups(event["id"])

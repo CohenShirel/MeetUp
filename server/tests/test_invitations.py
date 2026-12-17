@@ -325,3 +325,237 @@ def test_us121_only_organizer_sees_invitee_list(
     )
 
     assert response.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# US 126 – רק המארגנת ומי שאישרה הזמנה רואות את האירוע
+# ---------------------------------------------------------------------------
+
+def _accept_directly(event_id, user_id):
+    """מסמנת הזמנה כמאושרת ישירות ב-DB המזויף (האישור עצמו הוא US 125)."""
+
+    for row in database.get_client().tables["event_invitations"].rows:
+        if row["event_id"] == event_id and str(row["user_id"]) == str(user_id):
+            row["status"] = "accepted"
+
+
+def _invite_and_accept(client, organizer_headers, guest_headers, event_id, email):
+    _invite(client, organizer_headers, event_id, email)
+    _accept_directly(event_id, _user_id(client, guest_headers))
+
+
+def test_us126_ac1_organizer_can_view_and_manage(client, auth_headers, event_id):
+    """קריטריון 1: המארגנת צופה באירוע ומנהלת אותו."""
+
+    view = client.get(f"/api/events/{event_id}", headers=auth_headers)
+    edit = client.patch(
+        f"/api/events/{event_id}", json={"name": "שם חדש"}, headers=auth_headers
+    )
+
+    assert view.status_code == 200
+    assert view.json()["is_organizer"] is True
+    assert edit.status_code == 200
+
+
+def test_us126_ac2_accepted_invitee_can_view_event(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 2: מוזמנת שאישרה רואה את האירוע, אבל לא כמארגנת."""
+
+    _invite_and_accept(
+        client, auth_headers, guest_headers, event_id, "yael@example.com"
+    )
+
+    response = client.get(f"/api/events/{event_id}", headers=guest_headers)
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "פיקניק בפארק"
+    assert response.json()["is_organizer"] is False
+
+
+def test_us126_ac3_pending_invitee_cannot_view_event(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 3: מוזמנת שטרם אישרה לא רואה את פרטי האירוע."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+
+    response = client.get(f"/api/events/{event_id}", headers=guest_headers)
+
+    assert response.status_code == 404
+    assert "description" not in response.json()
+
+
+def test_us126_ac4_each_invitation_is_checked_independently(
+    client, auth_headers, guest_headers, stranger_headers, event_id
+):
+    """קריטריון 4: האישור של אחת לא פותח את האירוע לאחרת."""
+
+    _invite_and_accept(
+        client, auth_headers, guest_headers, event_id, "yael@example.com"
+    )
+    _invite(client, auth_headers, event_id, "hila@example.com")
+
+    assert client.get(
+        f"/api/events/{event_id}", headers=guest_headers
+    ).status_code == 200
+    assert client.get(
+        f"/api/events/{event_id}", headers=stranger_headers
+    ).status_code == 404
+
+
+def test_us126_ac5_group_membership_does_not_grant_access(
+    client, auth_headers, guest_headers
+):
+    """קריטריון 5: חברה בקבוצה של האירוע, בלי הזמנה מאושרת, לא רואה אותו."""
+
+    me = _user_id(client, auth_headers)
+    guest = _user_id(client, guest_headers)
+    fake = database.get_client()
+    group = fake.table("groups").insert(
+        {"name": "חוג קריאה", "created_by": me}
+    ).execute().data[0]
+    fake.table("group_members").insert(
+        {"group_id": group["id"], "user_id": me, "role": "admin"}
+    )
+    fake.table("group_members").insert(
+        {"group_id": group["id"], "user_id": guest, "role": "member"}
+    )
+    event_id = _create_event(client, auth_headers, group_ids=[group["id"]])
+
+    view = client.get(f"/api/events/{event_id}", headers=guest_headers)
+    mine = client.get("/api/events/mine", headers=guest_headers)
+
+    assert view.status_code == 404
+    assert mine.json() == []
+
+
+def test_us126_ac6_unrelated_user_cannot_view_event(
+    client, stranger_headers, event_id
+):
+    """קריטריון 6: מי שאינה המארגנת ולא אישרה הזמנה מקבלת 404."""
+
+    response = client.get(f"/api/events/{event_id}", headers=stranger_headers)
+
+    assert response.status_code == 404
+
+
+def test_us126_ac7_my_events_lists_organized_and_accepted_only(
+    client, auth_headers, guest_headers, stranger_headers
+):
+    """קריטריון 7: ברשימה שלי יש רק אירועים שאני מארגנת או שאישרתי."""
+
+    accepted = _create_event(client, auth_headers, name="אישרתי")
+    pending = _create_event(client, auth_headers, name="ממתינה")
+    _create_event(client, auth_headers, name="לא הוזמנתי")
+    own = _create_event(client, guest_headers, name="שלי")
+
+    _invite_and_accept(
+        client, auth_headers, guest_headers, accepted, "yael@example.com"
+    )
+    _invite(client, auth_headers, pending, "yael@example.com")
+
+    response = client.get("/api/events/mine", headers=guest_headers)
+
+    assert response.status_code == 200
+    by_id = {event["id"]: event for event in response.json()}
+    assert set(by_id) == {accepted, own}
+    assert by_id[own]["is_organizer"] is True
+    assert by_id[accepted]["is_organizer"] is False
+
+
+def test_us126_ac9_viewer_cannot_edit_event(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 9: הרשאת צפייה לא מאפשרת לערוך (ביטול ומחיקה: US 116/117)."""
+
+    _invite_and_accept(
+        client, auth_headers, guest_headers, event_id, "yael@example.com"
+    )
+
+    response = client.patch(
+        f"/api/events/{event_id}", json={"name": "שם אחר"}, headers=guest_headers
+    )
+
+    assert response.status_code == 403
+
+
+def test_us126_ac10_removed_invitee_loses_access_immediately(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 10: כשמוזמנת מוסרת (ההזמנה נמחקת), הגישה נשללת מיד."""
+
+    _invite_and_accept(
+        client, auth_headers, guest_headers, event_id, "yael@example.com"
+    )
+    assert client.get(
+        f"/api/events/{event_id}", headers=guest_headers
+    ).status_code == 200
+
+    (
+        database.get_client()
+        .table("event_invitations")
+        .delete()
+        .eq("event_id", event_id)
+        .execute()
+    )
+
+    assert client.get(
+        f"/api/events/{event_id}", headers=guest_headers
+    ).status_code == 404
+    assert client.get("/api/events/mine", headers=guest_headers).json() == []
+
+
+def test_us126_ac11_cancelled_event_is_hidden_from_invitees(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 11 (כללי US 116): אירוע מבוטל נעלם למוזמנות, והמארגנת עדיין רואה."""
+
+    _invite_and_accept(
+        client, auth_headers, guest_headers, event_id, "yael@example.com"
+    )
+    _cancel_directly(event_id)
+
+    assert client.get(
+        f"/api/events/{event_id}", headers=guest_headers
+    ).status_code == 404
+    assert client.get("/api/events/mine", headers=guest_headers).json() == []
+    assert client.get(
+        f"/api/events/{event_id}", headers=auth_headers
+    ).status_code == 200
+
+
+def test_us126_view_requires_authentication(client, event_id):
+    """דרישת אבטחה: בלי טוקן מקבלים 401."""
+
+    assert client.get(f"/api/events/{event_id}").status_code == 401
+
+
+def test_us126_shared_dependency_for_team_routes(
+    client, auth_headers, guest_headers, stranger_headers, event_id
+):
+    """הפונקציה המשותפת עובדת כ-Depends בכל נתיב חדש של הצוות."""
+
+    from fastapi import Depends, FastAPI
+    from fastapi.testclient import TestClient
+
+    from event_access import get_accessible_event
+
+    app = FastAPI()
+
+    @app.get("/demo/{event_id}")
+    def demo(event: dict = Depends(get_accessible_event)):
+        return {"id": event["id"]}
+
+    _invite_and_accept(
+        client, auth_headers, guest_headers, event_id, "yael@example.com"
+    )
+    demo_client = TestClient(app)
+
+    assert demo_client.get(
+        f"/demo/{event_id}", headers=guest_headers
+    ).status_code == 200
+    assert demo_client.get(
+        f"/demo/{event_id}", headers=stranger_headers
+    ).status_code == 404
+    assert demo_client.get(f"/demo/{event_id}").status_code == 401

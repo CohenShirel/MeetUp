@@ -3,14 +3,26 @@
 כל endpoint של אירוע (פרטים, הזמנות, ובהמשך צ'אט, ציוד, תשלומים וסקרים)
 צריך לשאול את אותן שאלות: האם האירוע קיים? האם המשתמשת היא המארגנת?
 האם האירוע עדיין פעיל? כדי שהתשובה תהיה זהה בכל מקום, הבדיקות כאן.
+
+איך משתמשים בנתיב חדש של אירוע (US 126, לכל הצוות):
+
+    from event_access import get_accessible_event
+
+    @router.get("/api/events/{event_id}/chat")
+    def get_chat(event: dict = Depends(get_accessible_event)):
+        ...  # כאן בטוח: המשתמשת היא המארגנת או מוזמנת שאישרה
+
+    לפעולת ניהול (רק המארגנת): require_organizer(event_id, current_user).
 """
 
 import uuid
 
-from fastapi import HTTPException, status
+from fastapi import Depends, HTTPException, status
 
 import event_repository
+import invitation_repository
 from errors import DatabaseError
+from security import get_current_user
 
 
 def database_error() -> HTTPException:
@@ -84,3 +96,52 @@ def require_organizer(event_id: str, user: dict) -> dict:
         )
 
     return event
+
+
+def has_accepted_invitation(event: dict, user: dict) -> bool:
+    """US 126 קריטריון 2: האם המשתמשת אישרה את ההזמנה שלה לאירוע."""
+
+    try:
+        invitation = invitation_repository.find(event["id"], user["id"])
+
+    except DatabaseError as error:
+        raise database_error() from error
+
+    return invitation is not None and invitation.get("status") == "accepted"
+
+
+def require_event_access(event_id: str, user: dict) -> dict:
+    """US 126 – מחזיר את האירוע רק למי שמותר לה לצפות בו, אחרת 404.
+
+    מותר: המארגנת (קריטריון 1), ומוזמנת שאישרה (קריטריון 2), כל אחת בנפרד
+    (קריטריון 4). אסור: מוזמנת שטרם אישרה (3), חברה בקבוצה בלי הזמנה (5),
+    וכל משתמשת אחרת (6). מחזירים 404 ולא 403, כדי לא לחשוף שהאירוע קיים.
+    הבדיקה נעשית מול ה-DB בכל בקשה, ולכן הסרת מוזמנת שוללת גישה מיד (10).
+    קריטריון 11 (כללי US 116): אירוע מבוטל גלוי רק למארגנת.
+    הרשאת צפייה לא נותנת ניהול (9): לניהול יש require_organizer.
+    """
+
+    event = find_event_or_404(event_id)
+
+    if is_organizer(event, user):
+        return event
+
+    if event.get("status") == "cancelled":
+        raise event_not_found()
+
+    if not has_accepted_invitation(event, user):
+        raise event_not_found()
+
+    return event
+
+
+def get_accessible_event(
+    event_id: str,
+    current_user: dict = Depends(get_current_user)
+) -> dict:
+    """US 126 – אותה בדיקה כ-Depends, לנתיבים עם {event_id} בכתובת.
+
+    בלי טוקן: 401 (מ-get_current_user). בלי גישה: 404.
+    """
+
+    return require_event_access(event_id, current_user)
