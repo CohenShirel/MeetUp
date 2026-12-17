@@ -106,6 +106,11 @@ create table if not exists public.groups (
     created_at  timestamptz not null default now()
 );
 
+-- עמודות התצוגה שכבר נוספו לטבלה ב-Supabase (Epic 83, US 97). כאן כדי שהקובץ יתאים ל-DB.
+alter table public.groups add column if not exists description text not null default '';
+alter table public.groups add column if not exists icon        text not null default '👥';
+alter table public.groups add column if not exists color       text not null default '#4f46e5';
+
 -- חברות בקבוצה. היוצרת מקבלת תפקיד admin (מנהלת הקבוצה).
 create table if not exists public.group_members (
     group_id   uuid        not null references public.groups (id) on delete cascade,
