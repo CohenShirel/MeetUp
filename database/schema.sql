@@ -128,3 +128,8 @@ create table if not exists public.event_groups (
 alter table public.groups enable row level security;
 alter table public.group_members enable row level security;
 alter table public.event_groups enable row level security;
+
+-- הרשאות לשרת בלבד (ראו הבלוק של US 113)
+grant select, insert, update, delete on public.groups        to service_role;
+grant select, insert, update, delete on public.group_members to service_role;
+grant select, insert, update, delete on public.event_groups  to service_role;
