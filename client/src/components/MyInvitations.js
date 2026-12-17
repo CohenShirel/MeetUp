@@ -32,6 +32,13 @@ function MyInvitations({ token, onAccepted }) {
     } catch (requestError) {
       setError(requestError.message);
       setAcceptingId(null);
+
+      // האירוע בוטל או שההזמנה הוסרה בינתיים: ההזמנה כבר לא רלוונטית
+      if (requestError.message === 'האירוע לא נמצא') {
+        setInvitations((current) =>
+          (current || []).filter((invitation) => invitation.event_id !== eventId)
+        );
+      }
     }
   };
 
