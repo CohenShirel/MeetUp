@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 import config
-from routers import auth, groups, health, users
+from routers import auth, events, groups, health, users
 
 
 # בדיקה שכל משתני הסביבה הוגדרו לפני עליית השרת
@@ -13,7 +13,7 @@ config.validate()
 
 app = FastAPI(
     title="MeetUp API",
-    description="שרת המערכת: הרשמה, התחברות, פרופיל וחיפוש משתמשים",
+    description="שרת המערכת: הרשמה, התחברות, פרופיל, חיפוש משתמשים ואירועים",
     version="2.0.0"
 )
 
@@ -33,3 +33,4 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(groups.router)
 app.include_router(users.router)
+app.include_router(events.router)

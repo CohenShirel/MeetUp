@@ -1,0 +1,197 @@
+"""בדיקות לסיפורי המשתמש של אירועים (113–117)."""
+
+import pytest
+
+
+def _register(client, full_name, email):
+    """רושמת משתמשת ומחזירה את כותרת ההרשאה שלה."""
+
+    response = client.post(
+        "/api/register",
+        json={"full_name": full_name, "email": email, "salutation": "female"}
+    )
+
+    assert response.status_code == 201
+
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+@pytest.fixture
+def other_headers(client):
+    """כותרת ההרשאה של משתמשת שנייה, שאינה המארגנת."""
+
+    return _register(client, "יעל ברק", "yael@example.com")
+
+
+def _create_event(client, headers, **overrides):
+    """יוצרת אירוע בשם המשתמשת ומחזירה את התשובה."""
+
+    body = {"name": "פיקניק בפארק", "description": "מביאים שמיכות ואוכל"}
+    body.update(overrides)
+
+    return client.post("/api/events", json=body, headers=headers)
+
+
+# ---------------------------------------------------------------------------
+# US 113 – יצירת אירוע עצמאי
+# ---------------------------------------------------------------------------
+
+def test_us113_ac1_registered_user_can_create_event(client, auth_headers):
+    """קריטריון 1: משתמשת רשומה יכולה ליצור אירוע עצמאי."""
+
+    response = _create_event(client, auth_headers)
+
+    assert response.status_code == 201
+    assert response.json()["name"] == "פיקניק בפארק"
+
+
+def test_us113_ac1_requires_authentication(client):
+    """דרישת אבטחה: אי אפשר ליצור אירוע בלי התחברות."""
+
+    response = client.post(
+        "/api/events",
+        json={"name": "אירוע", "description": "תיאור"}
+    )
+
+    assert response.status_code == 401
+
+
+def test_us113_ac2_ac4_event_saved_without_group(
+    client, auth_headers, fake_database
+):
+    """קריטריונים 2 ו-4: האירוע נשמר במערכת ללא שיוך לקבוצה."""
+
+    response = _create_event(client, auth_headers)
+
+    stored = fake_database.tables["events"].rows
+
+    assert len(stored) == 1
+    assert stored[0]["id"] == response.json()["id"]
+    assert "group_id" not in stored[0]
+
+
+@pytest.mark.parametrize("field", ["name", "description"])
+def test_us113_ac3_cannot_create_without_name_or_description(
+    client, auth_headers, fake_database, field
+):
+    """קריטריון 3: חובה להזין שם ותיאור."""
+
+    response = _create_event(client, auth_headers, **{field: ""})
+
+    assert response.status_code == 422
+    assert fake_database.tables.get("events") is None or (
+        fake_database.tables["events"].rows == []
+    )
+
+
+def test_us113_ac3_whitespace_only_name_is_rejected(client, auth_headers):
+    """קריטריון 3: שם שכולו רווחים נחשב שם חסר."""
+
+    response = _create_event(client, auth_headers, name="   ")
+
+    assert response.status_code == 422
+
+
+def test_us113_ac3_name_and_description_are_trimmed(client, auth_headers):
+    """קריטריון 3: רווחים מיותרים בקצוות אינם נשמרים."""
+
+    response = _create_event(
+        client, auth_headers, name="  ערב משחקים  ", description=" בבית שלי "
+    )
+
+    assert response.json()["name"] == "ערב משחקים"
+    assert response.json()["description"] == "בבית שלי"
+
+
+def test_us113_ac5_creator_is_organizer(
+    client, auth_headers, registered_user
+):
+    """קריטריון 5: המשתמשת שיצרה את האירוע היא המארגנת שלו."""
+
+    body = _create_event(client, auth_headers).json()
+
+    assert body["organizer_id"] == registered_user["user"]["id"]
+    assert body["is_organizer"] is True
+    assert body["status"] == "active"
+
+
+def test_us113_ac5_organizer_taken_from_token_not_body(
+    client, auth_headers, registered_user
+):
+    """קריטריון 5: אי אפשר לקבוע מארגנת אחרת דרך גוף הבקשה."""
+
+    body = _create_event(
+        client, auth_headers, organizer_id="someone-else"
+    ).json()
+
+    assert body["organizer_id"] == registered_user["user"]["id"]
+
+
+def test_us113_organizer_can_view_event(client, auth_headers):
+    """המארגנת יכולה לפתוח את עמוד האירוע שיצרה."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    response = client.get(f"/api/events/{event_id}", headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.json()["description"] == "מביאים שמיכות ואוכל"
+
+
+def test_us113_ac6_other_user_cannot_see_event(
+    client, auth_headers, other_headers
+):
+    """קריטריון 6: משתמשת אחרת לא מקבלת גישה, ואף לא יודעת שהאירוע קיים."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    response = client.get(f"/api/events/{event_id}", headers=other_headers)
+
+    assert response.status_code == 404
+
+
+def test_us113_view_requires_authentication(client, auth_headers):
+    """דרישת אבטחה: צפייה באירוע דורשת התחברות."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    assert client.get(f"/api/events/{event_id}").status_code == 401
+
+
+@pytest.mark.parametrize("event_id", ["not-a-uuid", "00000000-0000-0000-0000-000000000000"])
+def test_us113_missing_event_returns_404(client, auth_headers, event_id):
+    """אירוע שלא קיים, או מזהה לא תקין, מחזירים 404."""
+
+    response = client.get(f"/api/events/{event_id}", headers=auth_headers)
+
+    assert response.status_code == 404
+
+
+def test_us113_my_events_lists_only_events_i_organize(
+    client, auth_headers, other_headers
+):
+    """רשימת "האירועים שלי" כוללת רק אירועים שאני מארגנת, מהחדש לישן."""
+
+    _create_event(client, auth_headers, name="ראשון")
+    _create_event(client, auth_headers, name="שני")
+    _create_event(client, other_headers, name="של יעל")
+
+    response = client.get("/api/events/mine", headers=auth_headers)
+
+    assert response.status_code == 200
+    assert [event["name"] for event in response.json()] == ["שני", "ראשון"]
+
+
+def test_us113_my_events_empty(client, auth_headers):
+    """מקרה קצה: משתמשת בלי אירועים מקבלת רשימה ריקה."""
+
+    response = client.get("/api/events/mine", headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_us113_my_events_requires_authentication(client):
+    """דרישת אבטחה: הרשימה דורשת התחברות."""
+
+    assert client.get("/api/events/mine").status_code == 401
