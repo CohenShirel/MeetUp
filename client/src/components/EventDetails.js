@@ -6,6 +6,9 @@ import { fetchEvent } from '../api';
 
 
 // US 113 – עמוד פרטי אירוע
+// US 126 – רק המארגנת ומי שאישרה הזמנה רואות אותו. לכל השאר השרת מחזיר 404
+
+const NOT_FOUND = 'האירוע לא נמצא';
 function EventDetails({ token, eventId, onBack, onEdit }) {
   const [event, setEvent] = useState(null);
   const [error, setError] = useState('');
@@ -20,14 +23,25 @@ function EventDetails({ token, eventId, onBack, onEdit }) {
 
   return (
     <section style={styles.wideCard}>
-      {error && <p style={styles.errorText}>{error}</p>}
+      {/* US 126 קריטריונים 3 ו-6: בלי גישה רואים רק שהאירוע לא נמצא, בלי שום פרט */}
+      {error === NOT_FOUND && (
+        <>
+          <h2 style={styles.sectionTitle}>האירוע לא נמצא</h2>
+          <p style={styles.muted}>
+            ייתכן שהאירוע נמחק או בוטל, או שאין לך גישה אליו.
+            אם הוזמנת, צריך קודם לאשר את ההזמנה.
+          </p>
+        </>
+      )}
+
+      {error && error !== NOT_FOUND && <p style={styles.errorText}>{error}</p>}
 
       {!error && !event && <p style={styles.muted}>טוענת...</p>}
 
       {event && (
         <>
           <p style={styles.eyebrow}>
-            {event.is_organizer ? 'את המארגנת של האירוע' : 'אירוע'}
+            {event.is_organizer ? 'את המארגנת של האירוע' : 'את משתתפת באירוע'}
           </p>
 
           <h2 style={styles.sectionTitle}>
@@ -64,7 +78,8 @@ function EventDetails({ token, eventId, onBack, onEdit }) {
       )}
 
       <div style={styles.buttonRow}>
-        {/* US 115 – רק המארגנת, ורק כשהאירוע לא בוטל (קריטריונים 1, 2, 8) */}
+        {/* US 115 – רק המארגנת, ורק כשהאירוע לא בוטל (קריטריונים 1, 2, 8).
+            US 126 קריטריון 9: משתתפת לא רואה כפתורי ניהול (וגם השרת חוסם ב-403) */}
         {event && event.is_organizer && event.status === 'active' && (
           <button
             style={styles.smallPrimaryButton}
