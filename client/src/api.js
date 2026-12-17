@@ -141,3 +141,22 @@ export function updateEvent(eventId, changes, token) {
     token
   });
 }
+
+
+// US 121 – הזמנת משתמשת רשומה לאירוע לפי המייל שלה (למארגנת בלבד)
+export function inviteToEvent(eventId, email, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}/invitations`, {
+    method: 'POST',
+    body: { email },
+    token
+  });
+}
+
+
+// US 121 – רשימת המוזמנות לאירוע ומצב ההזמנה של כל אחת (למארגנת בלבד)
+export function fetchEventInvitees(eventId, token) {
+  return request(
+    `/api/events/${encodeURIComponent(eventId)}/invitations`,
+    { token }
+  );
+}
