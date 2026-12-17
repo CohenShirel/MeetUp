@@ -117,6 +117,13 @@ class EventCreateRequest(BaseModel):
     group_ids: list[str] = Field(default_factory=list, max_length=20)
 
 
+class EventUpdateRequest(BaseModel):
+    """US 115 – הפרטים הניתנים לעריכה. שדה שלא נשלח נשאר ללא שינוי."""
+
+    name: Optional[EventName] = None
+    description: Optional[EventDescription] = None
+
+
 class EventGroup(BaseModel):
     """US 114 – קבוצה שהאירוע משויך אליה."""
 
