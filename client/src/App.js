@@ -5,6 +5,7 @@ import AuthScreen from './components/AuthScreen';
 import Logo from './components/Logo';
 import UserMenu from './components/UserMenu';
 import UserSearch from './components/UserSearch';
+import GroupsSection from './components/GroupsSection';
 
 
 function App() {
@@ -42,6 +43,7 @@ function App() {
           <p style={styles.tagline}>{session.message}</p>
 
           <UserSearch token={session.access_token} />
+          <GroupsSection token={session.access_token} user={session.user} />
         </main>
       ) : (
         <AuthScreen onAuthenticated={setSession} />
