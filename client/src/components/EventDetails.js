@@ -5,10 +5,12 @@ import styles from '../styles';
 import { fetchEvent } from '../api';
 
 
+// ההודעה שהשרת מחזיר ב-404 (event_access.event_not_found)
+const NOT_FOUND = 'האירוע לא נמצא';
+
+
 // US 113 – עמוד פרטי אירוע
 // US 126 – רק המארגנת ומי שאישרה הזמנה רואות אותו. לכל השאר השרת מחזיר 404
-
-const NOT_FOUND = 'האירוע לא נמצא';
 function EventDetails({ token, eventId, onBack, onEdit }) {
   const [event, setEvent] = useState(null);
   const [error, setError] = useState('');
@@ -19,6 +21,15 @@ function EventDetails({ token, eventId, onBack, onEdit }) {
       .then(setEvent)
       .catch((requestError) => setError(requestError.message));
   }, [eventId, token]);
+
+
+  // 404 גם אחרי שהאירוע נטען (למשל עריכה של אירוע שנמחק): מסתירים את הפרטים
+  const showError = (message) => {
+    if (message === NOT_FOUND) {
+      setEvent(null);
+    }
+    setError(message);
+  };
 
 
   return (
@@ -84,7 +95,7 @@ function EventDetails({ token, eventId, onBack, onEdit }) {
           <button
             style={styles.smallPrimaryButton}
             type="button"
-            onClick={() => onEdit(event.id).catch((e) => setError(e.message))}
+            onClick={() => onEdit(event.id).catch((e) => showError(e.message))}
           >
             עריכה
           </button>

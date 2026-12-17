@@ -37,6 +37,7 @@ def database_error() -> HTTPException:
 def event_not_found() -> HTTPException:
     """404 אחיד: לא קיים, או שאין לה גישה לדעת שהוא קיים (US 126)."""
 
+    # שימו לב: הלקוח (EventDetails, MyInvitations) מזהה 404 לפי הטקסט הזה
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
         detail="האירוע לא נמצא"
