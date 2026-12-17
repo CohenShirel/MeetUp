@@ -4,7 +4,8 @@ import styles from '../styles';
 import { fetchMyEvents } from '../api';
 
 
-// US 113 – רשימת האירועים שאני מארגנת
+// US 113 – רשימת האירועים שלי
+// US 126 קריטריון 7: רק אירועים שאני מארגנת או שאישרתי את ההזמנה אליהם
 function EventList({ token, onCreate, onOpen }) {
   const [events, setEvents] = useState(null);
   const [error, setError] = useState('');
@@ -22,7 +23,9 @@ function EventList({ token, onCreate, onOpen }) {
       <div style={styles.sectionHeader}>
         <div>
           <h2 style={styles.sectionTitle}>האירועים שלי</h2>
-          <p style={{ ...styles.muted, margin: 0 }}>אירועים שאני מארגנת</p>
+          <p style={{ ...styles.muted, margin: 0 }}>
+            אירועים שאני מארגנת או משתתפת בהם
+          </p>
         </div>
 
         {/* קריטריון קבלה 1: בחירה באפשרות ליצירת אירוע */}
@@ -50,7 +53,10 @@ function EventList({ token, onCreate, onOpen }) {
             {event.name}{' '}
             {event.status === 'cancelled' && (
               <span style={styles.cancelledBadge}>מבוטל</span>
-            )}
+            )}{' '}
+            <span style={event.is_organizer ? styles.badge : styles.acceptedBadge}>
+              {event.is_organizer ? 'מארגנת' : 'משתתפת'}
+            </span>
           </p>
           <span style={styles.muted}>{event.description}</span>
         </button>
