@@ -5,7 +5,7 @@ import { fetchEvent } from '../api';
 
 
 // US 113 – עמוד פרטי אירוע
-function EventDetails({ token, eventId, onBack }) {
+function EventDetails({ token, eventId, onBack, onEdit }) {
   const [event, setEvent] = useState(null);
   const [error, setError] = useState('');
 
@@ -54,6 +54,17 @@ function EventDetails({ token, eventId, onBack }) {
       )}
 
       <div style={styles.buttonRow}>
+        {/* US 115 – רק המארגנת, ורק כשהאירוע לא בוטל (קריטריונים 1, 2, 8) */}
+        {event && event.is_organizer && event.status === 'active' && (
+          <button
+            style={styles.smallPrimaryButton}
+            type="button"
+            onClick={() => onEdit(event.id).catch((e) => setError(e.message))}
+          >
+            עריכה
+          </button>
+        )}
+
         <button style={styles.ghostButton} type="button" onClick={onBack}>
           חזרה לאירועים שלי
         </button>
