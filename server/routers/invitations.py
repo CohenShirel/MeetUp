@@ -18,6 +18,13 @@ from security import get_current_user
 router = APIRouter(prefix="/api", tags=["invitations"])
 
 
+def _already_invited() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="המשתמשת כבר הוזמנה לאירוע"
+    )
+
+
 def _to_invitee(invitation: dict, user: dict) -> Invitee:
     """בונה שורה ברשימת המוזמנים מההזמנה ומפרטי המשתמשת."""
 
@@ -73,10 +80,7 @@ def invite_user(
 
         # קריטריון 3: כל מוזמנת מופיעה ברשימה פעם אחת בלבד
         if invitation_repository.find(event["id"], invited_user["id"]):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="המשתמשת כבר הוזמנה לאירוע"
-            )
+            raise _already_invited()
 
         # קריטריון 2: אין בדיקה של חברות בקבוצות, אפשר להזמין כל משתמשת רשומה
         # קריטריון 5: ההזמנה נוצרת "ממתינה", וגישה נפתחת רק אחרי אישור (US 125)
@@ -85,6 +89,10 @@ def invite_user(
             user_id=invited_user["id"],
             invited_by=current_user["id"]
         )
+
+    except invitation_repository.DuplicateInvitationError as error:
+        # בקשה מקבילה הספיקה ליצור את ההזמנה בין הבדיקה להוספה
+        raise _already_invited() from error
 
     except DatabaseError as error:
         raise database_error() from error

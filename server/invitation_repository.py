@@ -14,6 +14,13 @@ INVITATION_COLUMNS = (
     "id, event_id, user_id, invited_by, status, created_at, responded_at"
 )
 
+# קוד השגיאה של Postgres להפרת unique
+UNIQUE_VIOLATION = "23505"
+
+
+class DuplicateInvitationError(Exception):
+    """נזרקת כשההזמנה כבר קיימת (event_id, user_id)."""
+
 
 def create_invitation(event_id: str, user_id: str, invited_by: str) -> dict:
     """US 121 – יוצר הזמנה חדשה במצב "ממתינה"."""
@@ -34,6 +41,10 @@ def create_invitation(event_id: str, user_id: str, invited_by: str) -> dict:
         )
 
     except Exception as error:
+        # שתי בקשות במקביל: ה-unique ב-DB חוסם את השנייה (קוד 23505)
+        if getattr(error, "code", None) == UNIQUE_VIOLATION:
+            raise DuplicateInvitationError("invitation already exists") from error
+
         print(f"Failed to create invitation: {error}")
 
         raise DatabaseError("create_invitation failed") from error

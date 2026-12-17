@@ -174,6 +174,50 @@ def test_us121_ac3_same_user_cannot_be_invited_twice(
     assert len(invitees) == 1
 
 
+def test_us121_ac3_concurrent_duplicate_returns_409(
+    client, auth_headers, guest_headers, event_id, monkeypatch
+):
+    """מקרה קצה: שתי הזמנות במקביל. ה-unique ב-DB חוסם, והתשובה 409 ולא 500."""
+
+    import invitation_repository
+
+    def raise_duplicate(**_kwargs):
+        raise invitation_repository.DuplicateInvitationError("duplicate")
+
+    monkeypatch.setattr(
+        invitation_repository, "create_invitation", raise_duplicate
+    )
+
+    response = _invite(client, auth_headers, event_id, "yael@example.com")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "המשתמשת כבר הוזמנה לאירוע"
+
+
+def test_us121_unique_violation_becomes_duplicate_error(monkeypatch):
+    """ה-repository מזהה הפרת unique (23505) ומתרגם אותה לחריגה ייעודית."""
+
+    import invitation_repository
+
+    class UniqueViolation(Exception):
+        code = "23505"
+
+    class FailingClient:
+        def table(self, _name):
+            return self
+
+        def insert(self, _row):
+            return self
+
+        def execute(self):
+            raise UniqueViolation("duplicate key value")
+
+    monkeypatch.setattr(database, "get_client", lambda: FailingClient())
+
+    with pytest.raises(invitation_repository.DuplicateInvitationError):
+        invitation_repository.create_invitation("e1", "u1", "u2")
+
+
 def test_us121_organizer_cannot_invite_herself(client, auth_headers, event_id):
     """מקרה קצה: המארגנת כבר באירוע, ואין טעם להזמין אותה."""
 
