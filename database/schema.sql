@@ -70,12 +70,13 @@ alter table public.users enable row level security;
 -- ============================================================
 
 -- טבלת האירועים. המשתמשת שיצרה את האירוע היא המארגנת שלו.
+-- organizer_id הוא bigint כי users.id ב-Supabase הוא bigint (לא uuid כמו בבלוק של users למעלה).
 -- העמודה status משמשת גם את US 115 (אין עריכה של אירוע מבוטל) ואת US 116 (ביטול).
 create table if not exists public.events (
     id            uuid        primary key default gen_random_uuid(),
     name          text        not null check (char_length(btrim(name)) between 1 and 100),
     description   text        not null check (char_length(btrim(description)) between 1 and 2000),
-    organizer_id  uuid        not null references public.users (id) on delete cascade,
+    organizer_id  bigint      not null references public.users (id) on delete cascade,
     status        text        not null default 'active' check (status in ('active', 'cancelled')),
     created_at    timestamptz not null default now(),
     updated_at    timestamptz
