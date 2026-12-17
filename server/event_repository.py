@@ -125,3 +125,24 @@ def list_group_ids(event_id: str) -> list[str]:
         raise DatabaseError("list_group_ids failed") from error
 
     return [str(row["group_id"]) for row in (result.data or [])]
+
+
+def delete_event(event_id: str) -> None:
+    """מוחק את האירוע. השיוך לקבוצות נמחק איתו (on delete cascade).
+
+    US 114: משמש לניקוי אירוע שהשיוך שלו לקבוצות נכשל. US 117 ישתמש בו למחיקה.
+    """
+
+    try:
+        (
+            database.get_client()
+            .table("events")
+            .delete()
+            .eq("id", str(event_id))
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to delete event: {error}")
+
+        raise DatabaseError("delete_event failed") from error

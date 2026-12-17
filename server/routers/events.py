@@ -154,8 +154,15 @@ def create_event(
             organizer_id=current_user["id"]
         )
 
-        # US 114 קריטריון קבלה 4: השיוך לקבוצות נשמר
-        event_repository.link_groups(event["id"], group_ids)
+        # US 114 קריטריון קבלה 4: השיוך לקבוצות נשמר.
+        # אם השיוך נכשל, מוחקים את האירוע, כדי שלא יישאר אירוע "עצמאי" בטעות
+        try:
+            event_repository.link_groups(event["id"], group_ids)
+
+        except DatabaseError:
+            event_repository.delete_event(event["id"])
+            raise
+
         groups = _event_groups(event["id"])
 
     except DatabaseError as error:

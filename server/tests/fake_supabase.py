@@ -79,6 +79,21 @@ class FakeQuery:
         return FakeResponse([self._project(row) for row in matches])
 
 
+class FakeDelete(FakeQuery):
+    """מחיקת שורות שעומדות בתנאי, כמו delete().eq(...) ב-Supabase.
+
+    שימו לב: אין כאן on delete cascade כמו ב-Postgres.
+    """
+
+    def execute(self):
+        response = super().execute()
+        ids = {row["id"] for row in response.data}
+
+        self._rows[:] = [row for row in self._rows if row.get("id") not in ids]
+
+        return response
+
+
 class FakeTable:
     """טבלה המחזיקה את השורות בזיכרון."""
 
@@ -87,6 +102,9 @@ class FakeTable:
 
     def select(self, columns="*"):
         return FakeQuery(self.rows).select(columns)
+
+    def delete(self):
+        return FakeDelete(self.rows).select("*")
 
     def insert(self, values):
         # כמו ב-Supabase: אפשר להוסיף שורה אחת או רשימת שורות

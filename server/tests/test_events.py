@@ -389,3 +389,28 @@ def test_us114_standalone_event_has_no_groups(client, auth_headers):
     """אירוע בלי קבוצות נשאר אירוע עצמאי (US 113)."""
 
     assert _create_event(client, auth_headers).json()["groups"] == []
+
+
+# ---------------------------------------------------------------------------
+# US 114 – אירוע לא נשאר חצי-שמור כשהשיוך לקבוצות נכשל
+# ---------------------------------------------------------------------------
+
+def test_us114_ac4_failed_group_link_removes_event(
+    client, auth_headers, fake_database, monkeypatch
+):
+    """קריטריון 4: אם שמירת השיוך נכשלה, האירוע לא נשאר כאירוע עצמאי."""
+
+    import event_repository
+    from errors import DatabaseError
+
+    group_id = _create_group(client, auth_headers)
+
+    def failing_link(event_id, group_ids):
+        raise DatabaseError("link_groups failed")
+
+    monkeypatch.setattr(event_repository, "link_groups", failing_link)
+
+    response = _create_event(client, auth_headers, group_ids=[group_id])
+
+    assert response.status_code == 500
+    assert fake_database.tables["events"].rows == []
