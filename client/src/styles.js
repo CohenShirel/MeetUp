@@ -446,6 +446,43 @@ const styles = {
     background: '#eef2ff',
     color: '#4338ca',
     fontSize: '13px'
+  },
+
+  inviteRow: {
+    display: 'flex',
+    gap: '8px',
+    alignItems: 'center',
+    marginBottom: '12px'
+  },
+
+  inviteeRow: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '8px 0',
+    borderTop: '1px solid #eef0f6',
+    fontSize: '15px'
+  },
+
+  pendingBadge: {
+    display: 'inline-block',
+    padding: '2px 9px',
+    borderRadius: '999px',
+    background: '#fffaeb',
+    color: '#b54708',
+    fontSize: '12px',
+    whiteSpace: 'nowrap'
+  },
+
+  acceptedBadge: {
+    display: 'inline-block',
+    padding: '2px 9px',
+    borderRadius: '999px',
+    background: '#ecfdf3',
+    color: '#027a48',
+    fontSize: '12px',
+    whiteSpace: 'nowrap'
   }
 };
 

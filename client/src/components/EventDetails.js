@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 
+import EventInvitees from './EventInvitees';
 import styles from '../styles';
 import { fetchEvent } from '../api';
 
@@ -50,6 +51,15 @@ function EventDetails({ token, eventId, onBack, onEdit }) {
           <div style={styles.pageSpacer} />
 
           <p style={styles.eventDescription}>{event.description}</p>
+
+          {/* US 121 – המארגנת מזמינה ורואה את המוזמנות. אין הזמנות לאירוע מבוטל */}
+          {event.is_organizer && (
+            <EventInvitees
+              token={token}
+              eventId={event.id}
+              canInvite={event.status === 'active'}
+            />
+          )}
         </>
       )}
 
