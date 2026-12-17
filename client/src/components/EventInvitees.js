@@ -15,6 +15,7 @@ const STATUS_LABELS = {
 function EventInvitees({ token, eventId, canInvite }) {
   const [invitees, setInvitees] = useState(null);
   const [email, setEmail] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [sending, setSending] = useState(false);
@@ -23,7 +24,7 @@ function EventInvitees({ token, eventId, canInvite }) {
   useEffect(() => {
     fetchEventInvitees(eventId, token)
       .then(setInvitees)
-      .catch((requestError) => setError(requestError.message));
+      .catch((requestError) => setLoadError(requestError.message));
   }, [eventId, token]);
 
 
@@ -36,7 +37,8 @@ function EventInvitees({ token, eventId, canInvite }) {
 
     try {
       const invitee = await inviteToEvent(eventId, email.trim(), token);
-      setInvitees((current) => [...(current || []), invitee]);
+      // אם טעינת הרשימה נכשלה, לא מציגים רשימה חלקית כאילו היא מלאה
+      setInvitees((current) => (current === null ? null : [...current, invitee]));
       setSuccess(`${invitee.full_name} הוזמנה. היא תקבל גישה אחרי שתאשר.`);
       setEmail('');
 
@@ -73,10 +75,15 @@ function EventInvitees({ token, eventId, canInvite }) {
         </form>
       )}
 
+      {!canInvite && (
+        <p style={styles.muted}>האירוע בוטל, לא ניתן להזמין משתתפות.</p>
+      )}
+
       {error && <p style={styles.errorText}>{error}</p>}
       {success && <p style={styles.successText}>{success}</p>}
 
-      {!error && invitees === null && <p style={styles.muted}>טוענת...</p>}
+      {loadError && <p style={styles.errorText}>{loadError}</p>}
+      {!loadError && invitees === null && <p style={styles.muted}>טוענת...</p>}
 
       {invitees && invitees.length === 0 && (
         <p style={{ ...styles.muted, margin: 0 }}>עדיין לא הוזמנו משתתפות.</p>
