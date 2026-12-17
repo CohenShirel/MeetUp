@@ -27,7 +27,7 @@ def _group(name, creator_id):
 def _member(group_id, user_id, role):
     database.get_client().table("group_members").insert(
         {"group_id": group_id, "user_id": user_id, "role": role}
-    )
+    ).execute()
 
 
 def test_us114_ac1_my_groups_lists_groups_i_belong_to_with_role(

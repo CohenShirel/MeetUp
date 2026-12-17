@@ -250,7 +250,7 @@ def _create_group(client, headers, name="חברות מהתואר"):
     ).execute().data[0]
     fake.table("group_members").insert(
         {"group_id": group["id"], "user_id": user_id, "role": "admin"}
-    )
+    ).execute()
 
     return group["id"]
 
@@ -269,7 +269,7 @@ def _join_group(fake_database, group_id, user_id, role="member"):
 
     fake_database.table("group_members").insert(
         {"group_id": group_id, "user_id": user_id, "role": role}
-    )
+    ).execute()
 
 
 def test_us114_ac1_member_can_create_event_in_group(client, auth_headers):

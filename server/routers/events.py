@@ -134,10 +134,11 @@ def create_event(
     try:
         # US 114 קריטריונים 1 ו-3: כל חברה בקבוצה רשאית, גם אם אינה מנהלת.
         # קבוצה שאינני חברה בה (או שלא קיימת) נדחית, והאירוע לא נוצר.
+        # אירוע עצמאי (בלי קבוצות) לא צריך לפנות ל-DB של החברויות
         my_group_ids = {
             str(row["group_id"])
             for row in group_repository.list_memberships(current_user["id"])
-        }
+        } if group_ids else set()
 
         if any(gid not in my_group_ids for gid in group_ids):
             raise HTTPException(
