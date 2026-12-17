@@ -1,0 +1,90 @@
+"""כל הפניות לטבלת ההזמנות לאירוע (event_invitations).
+
+US 121 – הזמנה, US 125 – אישור, US 126 – מי שאישרה מקבלת גישה.
+"""
+
+from typing import Optional
+
+import database
+from errors import DatabaseError
+
+
+# העמודות שמותר להחזיר מבסיס הנתונים
+INVITATION_COLUMNS = (
+    "id, event_id, user_id, invited_by, status, created_at, responded_at"
+)
+
+
+def create_invitation(event_id: str, user_id: str, invited_by: str) -> dict:
+    """US 121 – יוצר הזמנה חדשה במצב "ממתינה"."""
+
+    new_invitation = {
+        "event_id": str(event_id),
+        "user_id": str(user_id),
+        "invited_by": str(invited_by),
+        "status": "pending"
+    }
+
+    try:
+        result = (
+            database.get_client()
+            .table("event_invitations")
+            .insert(new_invitation)
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to create invitation: {error}")
+
+        raise DatabaseError("create_invitation failed") from error
+
+    if result.data:
+        return result.data[0]
+
+    return new_invitation
+
+
+def find(event_id: str, user_id: str) -> Optional[dict]:
+    """מאתר את ההזמנה של משתמשת מסוימת לאירוע מסוים."""
+
+    try:
+        result = (
+            database.get_client()
+            .table("event_invitations")
+            .select(INVITATION_COLUMNS)
+            .eq("event_id", str(event_id))
+            .eq("user_id", str(user_id))
+            .limit(1)
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to find invitation: {error}")
+
+        raise DatabaseError("find failed") from error
+
+    if not result.data:
+        return None
+
+    return result.data[0]
+
+
+def list_by_event(event_id: str) -> list[dict]:
+    """US 121 – כל ההזמנות לאירוע, לפי סדר ההזמנה."""
+
+    try:
+        result = (
+            database.get_client()
+            .table("event_invitations")
+            .select(INVITATION_COLUMNS)
+            .eq("event_id", str(event_id))
+            .order("created_at")
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to list invitations by event: {error}")
+
+        raise DatabaseError("list_by_event failed") from error
+
+    return result.data or []
