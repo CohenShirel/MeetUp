@@ -1,80 +1,127 @@
 # MeetUp
 
-A full-stack authentication application built with React, FastAPI, Supabase, and Docker Compose.
+מערכת לתיאום מפגשים קבוצתיים, הבנויה מקליינט React, שרת FastAPI בפייתון, בסיס נתונים Supabase והרצה ב-Docker Compose.
 
-## Features
+## סיפורי המשתמש שמומשו
 
-- User registration and login
-- Email validation
-- Duplicate account prevention
-- Secure password hashing with bcrypt
-- Supabase PostgreSQL integration
-- Dockerized frontend and backend
-- Interactive API documentation
+| מזהה | סיפור משתמש | תגית | נתיבי השרת |
+|---|---|---|---|
+| 88 | התחברות למערכת באמצעות חשבון קיים | SECURITY | `POST /api/login` |
+| 89 | יצירת חשבון משתמש חדש | | `POST /api/register` |
+| 90 | צפייה בפרופיל המשתמש | SECURITY | `GET /api/users/me`, `GET /api/users/{id}` |
+| 92 | חיפוש משתמשים | | `GET /api/users/search` |
 
-## Tech Stack
+פירוט מלא של קריטריוני הקבלה מול המימוש נמצא ב-[docs/user-stories.md](docs/user-stories.md).
 
-- React 18
-- Python 3.11
-- FastAPI
-- Supabase
-- PostgreSQL
-- Docker Compose
-
-## Project Structure
+## מבנה הפרויקט
 
 ```text
 MeetUp/
-├── client/              # React frontend
-├── server/              # FastAPI backend
+├── client/                  # קליינט React
+│   └── src/
+│       ├── api.js           # הפניות לשרת
+│       ├── styles.js        # עיצוב משותף
+│       └── components/      # מסך הכניסה, תפריט המשתמש ומסך החיפוש
+├── server/                  # שרת FastAPI
+│   ├── main.py              # נקודת הכניסה
+│   ├── config.py            # משתני סביבה
+│   ├── database.py          # החיבור ל-Supabase
+│   ├── models.py            # מבני הבקשות והתשובות
+│   ├── security.py          # טוקן גישה והגנת הכניסה
+│   ├── salutation.py        # לשון הפנייה
+│   ├── user_repository.py   # הפניות לטבלת המשתמשים
+│   ├── routers/             # נתיבי ה-API
+│   └── tests/               # בדיקות יחידה
+├── database/schema.sql      # סכמת בסיס הנתונים
+├── docs/user-stories.md     # מיפוי קריטריוני קבלה למימוש
 ├── .env.example
-├── .gitignore
 └── docker-compose.yml
 ```
 
-## Setup
+## התקנה והרצה
 
-Create the environment file:
+### 1. הכנת בסיס הנתונים
+
+יש להריץ את הקובץ `database/schema.sql` ב-SQL Editor של פרויקט ה-Supabase. הקובץ יוצר את טבלת `users` ומתאים גם טבלה שנוצרה בגרסה קודמת.
+
+### 2. קובץ משתני הסביבה
 
 ```bash
 cp .env.example .env
 ```
 
-Add your Supabase credentials:
+יש למלא ב-`.env` את פרטי ה-Supabase ולייצר מפתח לחתימת הטוקן:
 
-```env
-SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
-SUPABASE_KEY=YOUR_SUPABASE_SECRET_KEY
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Start the application:
+הקובץ `.env` אינו עולה לגיט, וכל איש צוות שומר עותק אצלו.
+
+### 3. הרצת המערכת
 
 ```bash
 docker compose up --build
 ```
 
-## Services
+### 4. כתובות המערכת
 
-- Frontend — http://localhost:3000
-- API documentation — http://localhost:8000/docs
-- API health check — http://localhost:8000/api/health
-- Database health check — http://localhost:8000/api/db-health
+- הקליינט — http://localhost:3000
+- תיעוד ה-API — http://localhost:8000/docs
+- בדיקת תקינות השרת — http://localhost:8000/api/health
+- בדיקת תקינות בסיס הנתונים — http://localhost:8000/api/db-health
 
-## API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/register` | Register a new user |
-| `POST` | `/api/login` | Authenticate an existing user |
-| `GET` | `/api/health` | Check API availability |
-| `GET` | `/api/db-health` | Check database connectivity |
-
-## Stop the Application
+### עצירת המערכת
 
 ```bash
 docker compose down
 ```
 
-## Security
+## נתיבי ה-API
 
-Passwords are hashed with bcrypt before storage. Supabase credentials are stored in `.env`, which is excluded from Git.
+| שיטה | נתיב | תיאור | דורש טוקן |
+|---|---|---|---|
+| `POST` | `/api/register` | יצירת חשבון חדש (שם מלא, לשון פנייה, דוא"ל) | לא |
+| `POST` | `/api/login` | כניסה עם שם מלא וכתובת דוא"ל | לא |
+| `GET` | `/api/users/me` | הפרופיל של המשתמשת המחוברת | כן |
+| `GET` | `/api/users/{id}` | פרופיל לפי מזהה, לבעלת החשבון בלבד | כן |
+| `GET` | `/api/users/search?email=` | חיפוש משתמשת לפי כתובת דוא"ל | כן |
+| `GET` | `/api/health` | בדיקת זמינות השרת | לא |
+| `GET` | `/api/db-health` | בדיקת חיבור לבסיס הנתונים | לא |
+
+לאחר כניסה מוצלחת השרת מחזיר `access_token`. יש לשלוח אותו בכל בקשה מוגנת בכותרת:
+
+```text
+Authorization: Bearer <access_token>
+```
+
+## הרצת הבדיקות
+
+```bash
+cd server
+pip install -r requirements-dev.txt
+pytest
+```
+
+הבדיקות משתמשות בבסיס נתונים מזויף בזיכרון, ולכן אינן דורשות חיבור ל-Supabase.
+
+להרצת הבדיקות בתוך המיכל:
+
+```bash
+docker compose run --rm server sh -c "pip install -r requirements-dev.txt && pytest"
+```
+
+## התאמה לאב הטיפוס
+
+המסכים, הטקסטים ולשונות הפנייה (אישה / גבר) תואמים לאב הטיפוס שנבנה ב-Google AI Studio: מסך כניסה והרשמה עם מעבר בין שתי לשוניות, פרופיל המשתמשת בתפריט שנפתח מראש העמוד, ומסך חיפוש לפי כתובת דוא"ל.
+
+## אבטחה
+
+- זהות המשתמשת נקבעת אך ורק לפי טוקן חתום (JWT), ולא לפי פרטים שנשלחים בבקשה. כך לא ניתן לגשת לחשבון אחר על ידי שינוי נתוני הבקשה.
+- הפרופיל האישי נגיש לבעלת החשבון בלבד; פנייה לפרופיל של משתמשת אחרת מוחזרת כשגיאת הרשאה.
+- מסך הכניסה חוסם זמנית חשבון לאחר חמישה ניסיונות כושלים.
+- הודעת השגיאה בכניסה זהה לחשבון שאינו קיים ולשם שגוי, כדי לא לחשוף אילו כתובות רשומות במערכת.
+- הגישה לטבלת המשתמשים נעשית מהשרת בלבד באמצעות המפתח הסודי, ו-RLS מופעל על הטבלה.
+- הטוקן נשמר בזיכרון האפליקציה בלבד ואינו נכתב לאחסון הדפדפן.
+
+הערה: בהתאם לקריטריוני הקבלה של סיפורי המשתמש, ההתחברות בגרסה זו מבוססת שם מלא וכתובת דוא"ל ואינה כוללת סיסמה. הוספת סיסמה או קוד חד-פעמי מתאימה לסיפור משתמש אבטחה נפרד בהמשך הפרויקט.
