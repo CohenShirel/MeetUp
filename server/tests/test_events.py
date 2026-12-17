@@ -199,3 +199,31 @@ def test_us113_my_events_requires_authentication(client):
     """דרישת אבטחה: הרשימה דורשת התחברות."""
 
     assert client.get("/api/events/mine").status_code == 401
+
+
+def test_us113_create_event_without_returned_row_raises(monkeypatch):
+    """מקרה קצה: ה-DB לא החזיר את השורה שנשמרה. עדיף שגיאה ברורה מאירוע בלי id."""
+
+    import database
+    import event_repository
+    from errors import DatabaseError
+
+    class EmptyResponse:
+        data = []
+
+    class EmptyClient:
+        def table(self, _name):
+            return self
+
+        def insert(self, _row):
+            return self
+
+        def execute(self):
+            return EmptyResponse()
+
+    monkeypatch.setattr(database, "get_client", lambda: EmptyClient())
+
+    with pytest.raises(DatabaseError):
+        event_repository.create_event(
+            name="פיקניק", description="", organizer_id="1"
+        )

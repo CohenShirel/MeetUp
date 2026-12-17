@@ -35,10 +35,11 @@ def create_event(name: str, description: str, organizer_id: str) -> dict:
 
         raise DatabaseError("create_event failed") from error
 
-    if result.data:
-        return result.data[0]
+    # בלי השורה שנשמרה אין לנו id, ואי אפשר להחזיר אירוע תקין
+    if not result.data:
+        raise DatabaseError("create_event returned no row")
 
-    return new_event
+    return result.data[0]
 
 
 def find_by_id(event_id: str) -> Optional[dict]:
