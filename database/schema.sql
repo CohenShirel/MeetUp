@@ -102,14 +102,14 @@ grant select, insert, update, delete on public.events to service_role;
 create table if not exists public.groups (
     id          uuid        primary key default gen_random_uuid(),
     name        text        not null check (char_length(btrim(name)) between 1 and 100),
-    created_by  uuid        not null references public.users (id) on delete cascade,
+    created_by  bigint      not null references public.users (id) on delete cascade,
     created_at  timestamptz not null default now()
 );
 
 -- חברות בקבוצה. היוצרת מקבלת תפקיד admin (מנהלת הקבוצה).
 create table if not exists public.group_members (
     group_id   uuid        not null references public.groups (id) on delete cascade,
-    user_id    uuid        not null references public.users (id) on delete cascade,
+    user_id    bigint      not null references public.users (id) on delete cascade,
     role       text        not null default 'member' check (role in ('admin', 'member')),
     joined_at  timestamptz not null default now(),
     primary key (group_id, user_id)
