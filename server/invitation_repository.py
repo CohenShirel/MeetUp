@@ -3,6 +3,7 @@
 US 121 – הזמנה, US 125 – אישור, US 126 – מי שאישרה מקבלת גישה.
 """
 
+from datetime import datetime, timezone
 from typing import Optional
 
 import database
@@ -120,3 +121,46 @@ def list_accepted_event_ids(user_id: str) -> list[str]:
         raise DatabaseError("list_accepted_event_ids failed") from error
 
     return [str(row["event_id"]) for row in (result.data or [])]
+
+
+def list_pending_for_user(user_id: str) -> list[dict]:
+    """US 125 – ההזמנות של המשתמשת שעוד ממתינות לאישור, מהחדשה לישנה."""
+
+    try:
+        result = (
+            database.get_client()
+            .table("event_invitations")
+            .select(INVITATION_COLUMNS)
+            .eq("user_id", str(user_id))
+            .eq("status", "pending")
+            .order("created_at", desc=True)
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to list pending invitations: {error}")
+
+        raise DatabaseError("list_pending_for_user failed") from error
+
+    return result.data or []
+
+
+def accept(invitation_id: str) -> None:
+    """US 125 – מעדכן את ההזמנה למצב "אושרה"."""
+
+    try:
+        (
+            database.get_client()
+            .table("event_invitations")
+            .update({
+                "status": "accepted",
+                "responded_at": datetime.now(timezone.utc).isoformat()
+            })
+            .eq("id", str(invitation_id))
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to accept invitation: {error}")
+
+        raise DatabaseError("accept failed") from error
