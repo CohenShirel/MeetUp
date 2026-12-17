@@ -20,6 +20,7 @@ class FakeQuery:
         self._filters = []
         self._limit = None
         self._order = None
+        self._in_filters = []
 
     def select(self, columns="*"):
         self._columns = columns
@@ -27,6 +28,11 @@ class FakeQuery:
 
     def eq(self, column, value):
         self._filters.append((column, value))
+        return self
+
+    def in_(self, column, values):
+        allowed = {str(value) for value in values}
+        self._in_filters.append((column, allowed))
         return self
 
     def order(self, column, desc=False):
@@ -52,6 +58,10 @@ class FakeQuery:
             if all(
                 str(row.get(column)) == str(value)
                 for column, value in self._filters
+            )
+            and all(
+                str(row.get(column)) in allowed
+                for column, allowed in self._in_filters
             )
         ]
 
@@ -79,17 +89,23 @@ class FakeTable:
         return FakeQuery(self.rows).select(columns)
 
     def insert(self, values):
-        row = dict(values)
+        # כמו ב-Supabase: אפשר להוסיף שורה אחת או רשימת שורות
+        batch = values if isinstance(values, list) else [values]
+        inserted = []
 
-        row.setdefault("id", str(uuid.uuid4()))
-        row.setdefault(
-            "created_at",
-            datetime.now(timezone.utc).isoformat()
-        )
+        for value in batch:
+            row = dict(value)
 
-        self.rows.append(row)
+            row.setdefault("id", str(uuid.uuid4()))
+            row.setdefault(
+                "created_at",
+                datetime.now(timezone.utc).isoformat()
+            )
 
-        return FakeQuery([row]).select("*")
+            self.rows.append(row)
+            inserted.append(row)
+
+        return FakeQuery(inserted).select("*")
 
 
 class FakeSupabaseClient:
