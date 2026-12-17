@@ -8,6 +8,14 @@ from models import GroupCreate, GroupInvite
 router = APIRouter(prefix="/api", tags=["groups"])
 
 
+def format_group(row: dict) -> dict:
+    """התאמת שמות העמודות של Supabase למבנה שצד הלקוח מצפה לו."""
+    return {
+        **row,
+        "owner_id": str(row.get("created_by")),
+    }
+
+
 @router.post("/groups", status_code=status.HTTP_201_CREATED)
 def create_group(group: GroupCreate):
     """US 97 – יצירת קבוצה חדשה."""
@@ -24,7 +32,7 @@ def create_group(group: GroupCreate):
         "description": group.description.strip(),
         "icon": group.icon,
         "color": group.color,
-        "owner_id": group.owner_id,
+        "created_by": int(group.owner_id),
     }
 
     try:
@@ -37,7 +45,16 @@ def create_group(group: GroupCreate):
                 detail="הקבוצה לא נשמרה"
             )
 
-        return result.data[0]
+        new_group = result.data[0]
+
+        # הוספת היוצרת כמנהלת (admin) בטבלת group_members
+        supabase.table("group_members").insert({
+            "group_id": new_group["id"],
+            "user_id": int(group.owner_id),
+            "role": "admin",
+        }).execute()
+
+        return format_group(new_group)
 
     except HTTPException:
         raise
@@ -59,10 +76,10 @@ def get_user_groups(user_id: str):
             supabase
             .table("groups")
             .select("*")
-            .eq("owner_id", user_id)
+            .eq("created_by", int(user_id))
             .execute()
         )
-        return result.data or []
+        return [format_group(row) for row in (result.data or [])]
     except Exception as error:
         print(f"Failed to load groups: {error}")
         raise HTTPException(
@@ -91,7 +108,7 @@ def get_group_details(group_id: str):
                 detail="הקבוצה לא נמצאה"
             )
 
-        return result.data[0]
+        return format_group(result.data[0])
 
     except HTTPException:
         raise
@@ -115,7 +132,7 @@ def invite_to_group(group_id: str, invite: GroupInvite):
         group_result = (
             supabase
             .table("groups")
-            .select("id, owner_id")
+            .select("id, created_by")
             .eq("id", group_id)
             .limit(1)
             .execute()
@@ -125,7 +142,7 @@ def invite_to_group(group_id: str, invite: GroupInvite):
 
         group = group_result.data[0]
 
-        if str(group["owner_id"]) != str(invite.requester_id):
+        if str(group["created_by"]) != str(invite.requester_id):
             raise HTTPException(
                 status_code=403,
                 detail="רק מנהלת הקבוצה יכולה להזמין חברות"
@@ -150,7 +167,7 @@ def invite_to_group(group_id: str, invite: GroupInvite):
         existing_member = (
             supabase
             .table("group_members")
-            .select("id")
+            .select("group_id")
             .eq("group_id", group_id)
             .eq("user_id", invited_user["id"])
             .limit(1)
@@ -164,7 +181,8 @@ def invite_to_group(group_id: str, invite: GroupInvite):
 
         supabase.table("group_members").insert({
             "group_id": group_id,
-            "user_id": invited_user["id"]
+            "user_id": invited_user["id"],
+            "role": "member",
         }).execute()
 
         return {
