@@ -80,3 +80,30 @@ export function searchUserByEmail(email, token) {
     { token }
   );
 }
+
+// US 97 – יצירת קבוצה חדשה
+export function createGroup(group, token) {
+  return request('/api/groups', { method: 'POST', body: group, token });
+}
+
+
+// US 100 – צפייה ברשימת הקבוצות שלי
+export function fetchMyGroups(userId, token) {
+  return request(`/api/users/${encodeURIComponent(userId)}/groups`, { token });
+}
+
+
+// US 102 – צפייה בפרטי קבוצה
+export function fetchGroupDetails(groupId, token) {
+  return request(`/api/groups/${encodeURIComponent(groupId)}`, { token });
+}
+
+
+// US 105 – הזמנת חברה לקבוצה
+export function inviteToGroup(groupId, payload, token) {
+  return request(`/api/groups/${encodeURIComponent(groupId)}/invite`, {
+    method: 'POST',
+    body: payload,
+    token
+  });
+}

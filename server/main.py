@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 import config
-from routers import auth, health, users
+from routers import auth, groups, health, users
 
 
 # בדיקה שכל משתני הסביבה הוגדרו לפני עליית השרת
@@ -31,4 +31,5 @@ app.add_middleware(
 # חיבור כל קבוצות הנתיבים לאפליקציה
 app.include_router(health.router)
 app.include_router(auth.router)
+app.include_router(groups.router)
 app.include_router(users.router)
