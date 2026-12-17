@@ -168,13 +168,17 @@ def test_us113_missing_event_returns_404(client, auth_headers, event_id):
 
 
 def test_us113_my_events_lists_only_events_i_organize(
-    client, auth_headers, other_headers
+    client, auth_headers, other_headers, fake_database
 ):
     """רשימת "האירועים שלי" כוללת רק אירועים שאני מארגנת, מהחדש לישן."""
 
     _create_event(client, auth_headers, name="ראשון")
     _create_event(client, auth_headers, name="שני")
     _create_event(client, other_headers, name="של יעל")
+
+    # זמני יצירה קבועים, כדי שהסדר לא יהיה תלוי ברזולוציית השעון
+    for index, row in enumerate(fake_database.tables["events"].rows):
+        row["created_at"] = f"2026-01-0{index + 1}T00:00:00+00:00"
 
     response = client.get("/api/events/mine", headers=auth_headers)
 
