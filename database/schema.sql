@@ -88,3 +88,7 @@ create index if not exists events_organizer_id_idx
 
 -- גישה דרך השרת בלבד, כמו בטבלת המשתמשים
 alter table public.events enable row level security;
+
+-- בפרויקטים חדשים של Supabase טבלה חדשה לא מקבלת הרשאות אוטומטית.
+-- השרת מתחבר עם המפתח הסודי (תפקיד השרת), ולכן נותנים הרשאות רק לו.
+grant select, insert, update, delete on public.events to service_role;
