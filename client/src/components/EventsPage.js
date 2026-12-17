@@ -30,6 +30,7 @@ function EventsPage({ token }) {
         submitLabel="יצירת האירוע"
         onSubmit={create}
         onBack={showList}
+        groupsToken={token}
       />
     );
   }

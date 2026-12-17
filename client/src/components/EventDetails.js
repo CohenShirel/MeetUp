@@ -36,6 +36,17 @@ function EventDetails({ token, eventId, onBack }) {
             )}
           </h2>
 
+          {/* US 114 קריטריון קבלה 4: הקבוצות שהאירוע משויך אליהן */}
+          <div>
+            {event.groups.length === 0 ? (
+              <span style={styles.muted}>אירוע עצמאי</span>
+            ) : (
+              event.groups.map((group) => (
+                <span key={group.id} style={styles.groupChip}>{group.name}</span>
+              ))
+            )}
+          </div>
+
           <div style={styles.pageSpacer} />
 
           <p style={styles.eventDescription}>{event.description}</p>

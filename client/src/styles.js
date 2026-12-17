@@ -419,6 +419,33 @@ const styles = {
 
   pageSpacer: {
     height: '24px'
+  },
+
+  checkboxRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    marginBottom: '8px',
+    fontSize: '15px',
+    cursor: 'pointer'
+  },
+
+  groupBox: {
+    marginBottom: '18px',
+    padding: '12px 14px',
+    border: '1px solid #e3e5f0',
+    borderRadius: '12px',
+    background: '#fbfbfe'
+  },
+
+  groupChip: {
+    display: 'inline-block',
+    margin: '0 0 6px 6px',
+    padding: '4px 12px',
+    borderRadius: '999px',
+    background: '#eef2ff',
+    color: '#4338ca',
+    fontSize: '13px'
   }
 };
 
