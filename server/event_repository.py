@@ -85,3 +85,43 @@ def list_by_organizer(organizer_id: str) -> list[dict]:
         raise DatabaseError("list_by_organizer failed") from error
 
     return result.data or []
+
+
+def link_groups(event_id: str, group_ids: list[str]) -> None:
+    """US 114 – שומר את שיוך האירוע לקבוצות שנבחרו."""
+
+    if not group_ids:
+        return
+
+    links = [
+        {"event_id": str(event_id), "group_id": str(group_id)}
+        for group_id in group_ids
+    ]
+
+    try:
+        database.get_client().table("event_groups").insert(links).execute()
+
+    except Exception as error:
+        print(f"Failed to link event to groups: {error}")
+
+        raise DatabaseError("link_groups failed") from error
+
+
+def list_group_ids(event_id: str) -> list[str]:
+    """US 114 – מחזיר את מזהי הקבוצות שהאירוע משויך אליהן."""
+
+    try:
+        result = (
+            database.get_client()
+            .table("event_groups")
+            .select("group_id")
+            .eq("event_id", str(event_id))
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to list event groups: {error}")
+
+        raise DatabaseError("list_group_ids failed") from error
+
+    return [str(row["group_id"]) for row in (result.data or [])]

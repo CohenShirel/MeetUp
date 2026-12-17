@@ -5,8 +5,9 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 
 import event_repository
+import group_repository
 from errors import DatabaseError
-from models import EventCreateRequest, EventDetails
+from models import EventCreateRequest, EventDetails, EventGroup
 from security import get_current_user
 
 
@@ -32,7 +33,11 @@ def _is_organizer(event: dict, user: dict) -> bool:
     return str(event["organizer_id"]) == str(user["id"])
 
 
-def _to_details(event: dict, user: dict) -> EventDetails:
+def _to_details(
+    event: dict,
+    user: dict,
+    groups: list[EventGroup] | None = None
+) -> EventDetails:
     """בונה את פרטי האירוע המוחזרים ללקוח."""
 
     return EventDetails(
@@ -42,6 +47,7 @@ def _to_details(event: dict, user: dict) -> EventDetails:
         organizer_id=str(event["organizer_id"]),
         status=event.get("status", "active"),
         is_organizer=_is_organizer(event, user),
+        groups=groups or [],
         created_at=(
             str(event["created_at"]) if event.get("created_at") else None
         ),
@@ -49,6 +55,17 @@ def _to_details(event: dict, user: dict) -> EventDetails:
             str(event["updated_at"]) if event.get("updated_at") else None
         )
     )
+
+
+def _event_groups(event_id: str) -> list[EventGroup]:
+    """US 114 – מחזיר את הקבוצות שהאירוע משויך אליהן."""
+
+    group_ids = event_repository.list_group_ids(event_id)
+
+    return [
+        EventGroup(id=str(group["id"]), name=group["name"])
+        for group in group_repository.find_by_ids(group_ids)
+    ]
 
 
 def _find_event_or_404(event_id: str) -> dict:
@@ -97,6 +114,7 @@ def require_organizer(event_id: str, user: dict) -> dict:
 
 # ---------------------------------------------------------------------------
 # US 113 – יצירת אירוע עצמאי
+# US 114 – יצירת אירוע שקשור לקבוצה אחת או יותר
 # ---------------------------------------------------------------------------
 
 @router.post(
@@ -108,22 +126,42 @@ def create_event(
     details: EventCreateRequest,
     current_user: dict = Depends(get_current_user)
 ):
-    """יוצר אירוע חדש שאינו משויך לקבוצה."""
+    """יוצר אירוע חדש: עצמאי (US 113) או משויך לקבוצות (US 114)."""
 
-    # קריטריון קבלה 3: שם ותיאור חובה (נאכף ב-EventCreateRequest)
-    # קריטריון קבלה 2 ו-4: האירוע נשמר כאירוע עצמאי, ללא קבוצה
-    # קריטריון קבלה 5: המשתמשת המחוברת היא המארגנת, לפי הטוקן בלבד
+    # US 114 קריטריון קבלה 2: אפשר לבחור כמה קבוצות. כפילויות נמחקות.
+    group_ids = list(dict.fromkeys(str(gid) for gid in details.group_ids))
+
     try:
+        # US 114 קריטריונים 1 ו-3: כל חברה בקבוצה רשאית, גם אם אינה מנהלת.
+        # קבוצה שאינני חברה בה (או שלא קיימת) נדחית, והאירוע לא נוצר.
+        my_group_ids = {
+            str(row["group_id"])
+            for row in group_repository.list_memberships(current_user["id"])
+        }
+
+        if any(gid not in my_group_ids for gid in group_ids):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="אפשר לשייך אירוע רק לקבוצות שאת חברה בהן"
+            )
+
+        # US 113 קריטריון קבלה 3: שם ותיאור חובה (נאכף ב-EventCreateRequest)
+        # US 113 קריטריונים 2 ו-4: בלי קבוצות, האירוע נשמר כאירוע עצמאי
+        # US 113/114 קריטריון קבלה 5: המארגנת נלקחת מהטוקן בלבד
         event = event_repository.create_event(
             name=details.name,
             description=details.description,
             organizer_id=current_user["id"]
         )
 
+        # US 114 קריטריון קבלה 4: השיוך לקבוצות נשמר
+        event_repository.link_groups(event["id"], group_ids)
+        groups = _event_groups(event["id"])
+
     except DatabaseError as error:
         raise _database_error() from error
 
-    return _to_details(event, current_user)
+    return _to_details(event, current_user, groups)
 
 
 # ---------------------------------------------------------------------------
@@ -160,10 +198,17 @@ def get_event(
 
     event = _find_event_or_404(event_id)
 
+    # US 114 קריטריון קבלה 6: חברות בקבוצה לא נותנת גישה לאירוע
     if not _is_organizer(event, current_user):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="האירוע לא נמצא"
         )
 
-    return _to_details(event, current_user)
+    try:
+        groups = _event_groups(event["id"])
+
+    except DatabaseError as error:
+        raise _database_error() from error
+
+    return _to_details(event, current_user, groups)

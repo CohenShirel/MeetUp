@@ -106,10 +106,22 @@ EventStatus = Literal["active", "cancelled"]
 
 
 class EventCreateRequest(BaseModel):
-    """US 113 – הנתונים הנדרשים ליצירת אירוע: שם ותיאור חובה."""
+    """US 113 – הנתונים הנדרשים ליצירת אירוע: שם ותיאור חובה.
+
+    US 114 – אפשר לשייך את האירוע לקבוצה אחת או יותר שאני חברה בהן.
+    רשימה ריקה פירושה אירוע עצמאי (US 113).
+    """
 
     name: EventName
     description: EventDescription
+    group_ids: list[str] = Field(default_factory=list, max_length=20)
+
+
+class EventGroup(BaseModel):
+    """US 114 – קבוצה שהאירוע משויך אליה."""
+
+    id: str
+    name: str
 
 
 class EventDetails(BaseModel):
@@ -121,5 +133,18 @@ class EventDetails(BaseModel):
     organizer_id: str
     status: EventStatus
     is_organizer: bool
+    groups: list[EventGroup] = Field(default_factory=list)
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# קבוצות שאני חברה בהן (US 114, לבחירת קבוצות באירוע)
+# ---------------------------------------------------------------------------
+
+class GroupSummary(BaseModel):
+    """קבוצה שהמשתמשת חברה בה, ותפקידה בה."""
+
+    id: str
+    name: str
+    role: Literal["admin", "member"]
