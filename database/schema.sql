@@ -138,3 +138,31 @@ alter table public.event_groups enable row level security;
 grant select, insert, update, delete on public.groups        to service_role;
 grant select, insert, update, delete on public.group_members to service_role;
 grant select, insert, update, delete on public.event_groups  to service_role;
+
+
+-- ============================================================
+-- Task 220 / US 121: event_invitations – הזמנות לאירוע
+-- הזמנה אישית של משתמשת רשומה. ההזמנה לבדה לא נותנת גישה:
+-- רק הזמנה במצב accepted (US 125) פותחת את האירוע (US 126).
+-- הסרת מוזמנת = מחיקת השורה, ולכן הגישה נשללת מיד (US 126 קריטריון 10).
+-- ============================================================
+
+create table if not exists public.event_invitations (
+    id            uuid        primary key default gen_random_uuid(),
+    event_id      uuid        not null references public.events (id) on delete cascade,
+    user_id       bigint      not null references public.users (id) on delete cascade,
+    invited_by    bigint      not null references public.users (id) on delete cascade,
+    status        text        not null default 'pending' check (status in ('pending', 'accepted')),
+    created_at    timestamptz not null default now(),
+    responded_at  timestamptz,
+    unique (event_id, user_id)
+);
+
+-- "ההזמנות שלי" ו"האירועים שאישרתי" מחפשים לפי user_id
+create index if not exists event_invitations_user_id_idx
+    on public.event_invitations (user_id);
+
+alter table public.event_invitations enable row level security;
+
+-- הרשאות לשרת בלבד (ראו הבלוק של US 113)
+grant select, insert, update, delete on public.event_invitations to service_role;
