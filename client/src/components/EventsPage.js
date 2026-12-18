@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import EventDetails from './EventDetails';
 import EventForm from './EventForm';
 import EventList from './EventList';
-import { createEvent } from '../api';
+import { createEvent, fetchEvent, updateEvent } from '../api';
 
 
 // US 113–117 – מסך האירועים: מעבר בין הרשימה, טופס היצירה ועמוד האירוע.
@@ -35,12 +35,37 @@ function EventsPage({ token }) {
     );
   }
 
+  // US 115 – עריכה: הטופס נפתח עם הפרטים הנוכחיים, ואחרי השמירה חוזרים לעמוד האירוע
+  const openEdit = async (eventId) => {
+    const event = await fetchEvent(eventId, token);
+    setView({ name: 'edit', event });
+  };
+
+  const saveEdit = async (changes) => {
+    await updateEvent(view.event.id, changes, token);
+    showEvent(view.event.id);
+  };
+
+
+  if (view.name === 'edit') {
+    return (
+      <EventForm
+        title="עריכת אירוע"
+        submitLabel="שמירת השינויים"
+        initialValues={view.event}
+        onSubmit={saveEdit}
+        onBack={() => showEvent(view.event.id)}
+      />
+    );
+  }
+
   if (view.name === 'event') {
     return (
       <EventDetails
         token={token}
         eventId={view.eventId}
         onBack={showList}
+        onEdit={openEdit}
       />
     );
   }

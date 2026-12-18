@@ -131,3 +131,13 @@ export function fetchEvent(eventId, token) {
 export function fetchGroupsIBelongTo(token) {
   return request('/api/me/groups', { token });
 }
+
+
+// US 115 – עריכת פרטי אירוע
+export function updateEvent(eventId, changes, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}`, {
+    method: 'PATCH',
+    body: changes,
+    token
+  });
+}
