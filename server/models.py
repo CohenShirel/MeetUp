@@ -155,3 +155,27 @@ class GroupSummary(BaseModel):
     id: str
     name: str
     role: Literal["admin", "member"]
+
+
+# ---------------------------------------------------------------------------
+# הזמנות לאירוע (US 121, 125)
+# ---------------------------------------------------------------------------
+
+# מצב הזמנה: ממתינה לאישור, או אושרה (US 125)
+InvitationStatus = Literal["pending", "accepted"]
+
+
+class InvitationCreateRequest(BaseModel):
+    """US 121 – הזמנת משתמשת רשומה לפי כתובת המייל שלה."""
+
+    email: EmailStr
+
+
+class Invitee(BaseModel):
+    """US 121 – מוזמנת לאירוע, כפי שהמארגנת רואה אותה ברשימת המוזמנים."""
+
+    user_id: str
+    full_name: str
+    email: str
+    status: InvitationStatus
+    invited_at: Optional[str] = None
