@@ -107,3 +107,21 @@ export function inviteToGroup(groupId, payload, token) {
     token
   });
 }
+
+
+// US 113 – יצירת אירוע עצמאי
+export function createEvent(details, token) {
+  return request('/api/events', { method: 'POST', body: details, token });
+}
+
+
+// US 113 – האירועים שאני מארגנת
+export function fetchMyEvents(token) {
+  return request('/api/events/mine', { token });
+}
+
+
+// US 113 – צפייה בפרטי אירוע
+export function fetchEvent(eventId, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}`, { token });
+}
