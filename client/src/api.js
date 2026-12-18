@@ -125,3 +125,9 @@ export function fetchMyEvents(token) {
 export function fetchEvent(eventId, token) {
   return request(`/api/events/${encodeURIComponent(eventId)}`, { token });
 }
+
+
+// US 114 – הקבוצות שאני חברה בהן (לשיוך אירוע לקבוצות)
+export function fetchGroupsIBelongTo(token) {
+  return request('/api/me/groups', { token });
+}
