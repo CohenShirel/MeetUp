@@ -173,3 +173,27 @@ def update_event(event_id: str, changes: dict) -> Optional[dict]:
         return None
 
     return result.data[0]
+
+
+def list_by_ids(event_ids: list[str]) -> list[dict]:
+    """US 126 – מחזיר אירועים לפי רשימת מזהים, מהחדש לישן."""
+
+    if not event_ids:
+        return []
+
+    try:
+        result = (
+            database.get_client()
+            .table("events")
+            .select(EVENT_COLUMNS)
+            .in_("id", [str(event_id) for event_id in event_ids])
+            .order("created_at", desc=True)
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to list events by ids: {error}")
+
+        raise DatabaseError("list_by_ids failed") from error
+
+    return result.data or []
