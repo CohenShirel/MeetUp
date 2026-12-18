@@ -2,6 +2,8 @@
 
 import pytest
 
+import database
+
 
 def _register(client, full_name, email):
     """רושמת משתמשת ומחזירה את כותרת ההרשאה שלה."""
@@ -227,3 +229,188 @@ def test_us113_create_event_without_returned_row_raises(monkeypatch):
         event_repository.create_event(
             name="פיקניק", description="", organizer_id="1"
         )
+
+
+# ---------------------------------------------------------------------------
+# US 114 – אירוע שקשור לקבוצה אחת או יותר
+# ---------------------------------------------------------------------------
+
+def _create_group(client, headers, name="חברות מהתואר"):
+    """יוצרת קבוצה שהמשתמשת מנהלת, ומחזירה את המזהה שלה.
+
+    יצירת קבוצה שייכת ל-Epic 83 (routers/groups.py), ולכן הבדיקות של
+    אירועים יוצרות את הקבוצה ואת המנהלת שלה ישירות בבסיס הנתונים המזויף.
+    """
+
+    user_id = _user_id(client, headers)
+    fake = database.get_client()
+
+    group = fake.table("groups").insert(
+        {"name": name, "created_by": user_id}
+    ).execute().data[0]
+    fake.table("group_members").insert(
+        {"group_id": group["id"], "user_id": user_id, "role": "admin"}
+    ).execute()
+
+    return group["id"]
+
+
+def _user_id(client, headers):
+    """מחזירה את מזהה המשתמשת לפי הטוקן שלה."""
+
+    return client.get("/api/users/me", headers=headers).json()["id"]
+
+
+def _join_group(fake_database, group_id, user_id, role="member"):
+    """מצרפת משתמשת לקבוצה ישירות בבסיס הנתונים המזויף.
+
+    עדיין אין endpoint להצטרפות (Epic 83), לכן הבדיקות מוסיפות חברות כך.
+    """
+
+    fake_database.table("group_members").insert(
+        {"group_id": group_id, "user_id": user_id, "role": role}
+    ).execute()
+
+
+def test_us114_ac1_member_can_create_event_in_group(client, auth_headers):
+    """קריטריון 1: אפשר ליצור אירוע במסגרת קבוצה שאני חברה בה."""
+
+    group_id = _create_group(client, auth_headers)
+
+    response = _create_event(client, auth_headers, group_ids=[group_id])
+
+    assert response.status_code == 201
+    assert [group["id"] for group in response.json()["groups"]] == [group_id]
+
+
+def test_us114_ac2_event_linked_to_multiple_groups(client, auth_headers):
+    """קריטריון 2: אפשר לשייך את האירוע לכמה קבוצות במקביל."""
+
+    first = _create_group(client, auth_headers, "א - משפחה")
+    second = _create_group(client, auth_headers, "ב - עבודה")
+
+    response = _create_event(client, auth_headers, group_ids=[first, second])
+
+    assert response.status_code == 201
+    assert {group["id"] for group in response.json()["groups"]} == {first, second}
+
+
+def test_us114_ac2_duplicate_group_is_linked_once(
+    client, auth_headers, fake_database
+):
+    """מקרה קצה: אותה קבוצה פעמיים נשמרת פעם אחת."""
+
+    group_id = _create_group(client, auth_headers)
+
+    _create_event(client, auth_headers, group_ids=[group_id, group_id])
+
+    assert len(fake_database.tables["event_groups"].rows) == 1
+
+
+def test_us114_ac3_regular_member_can_create_event(
+    client, auth_headers, other_headers, fake_database
+):
+    """קריטריון 3: חברה רגילה (לא מנהלת) יכולה ליצור אירוע בקבוצה."""
+
+    group_id = _create_group(client, auth_headers)
+    _join_group(fake_database, group_id, _user_id(client, other_headers))
+
+    response = _create_event(client, other_headers, group_ids=[group_id])
+
+    assert response.status_code == 201
+    assert response.json()["is_organizer"] is True
+
+
+def test_us114_cannot_use_group_i_am_not_member_of(
+    client, auth_headers, other_headers, fake_database
+):
+    """רק קבוצות שאני חברה בהן. אחרת 403, והאירוע לא נוצר."""
+
+    group_id = _create_group(client, auth_headers)
+
+    response = _create_event(client, other_headers, group_ids=[group_id])
+
+    assert response.status_code == 403
+    assert fake_database.tables.get("events") is None or (
+        fake_database.tables["events"].rows == []
+    )
+
+
+def test_us114_unknown_group_is_rejected(client, auth_headers):
+    """מקרה קצה: קבוצה שלא קיימת נדחית."""
+
+    response = _create_event(
+        client, auth_headers, group_ids=["00000000-0000-0000-0000-000000000000"]
+    )
+
+    assert response.status_code == 403
+
+
+def test_us114_ac4_group_link_is_saved(client, auth_headers):
+    """קריטריון 4: השיוך נשמר ומוצג גם כשפותחים את האירוע מחדש."""
+
+    group_id = _create_group(client, auth_headers, "שכנות")
+    event_id = _create_event(
+        client, auth_headers, group_ids=[group_id]
+    ).json()["id"]
+
+    response = client.get(f"/api/events/{event_id}", headers=auth_headers)
+
+    assert response.json()["groups"] == [{"id": group_id, "name": "שכנות"}]
+
+
+def test_us114_ac5_creator_is_organizer(client, auth_headers):
+    """קריטריון 5: היוצרת היא המארגנת גם באירוע קבוצתי."""
+
+    group_id = _create_group(client, auth_headers)
+
+    body = _create_event(client, auth_headers, group_ids=[group_id]).json()
+
+    assert body["organizer_id"] == _user_id(client, auth_headers)
+
+
+def test_us114_ac6_group_membership_does_not_grant_access(
+    client, auth_headers, other_headers, fake_database
+):
+    """קריטריון 6: חברה בקבוצה לא מקבלת גישה לאירוע באופן אוטומטי."""
+
+    group_id = _create_group(client, auth_headers)
+    _join_group(fake_database, group_id, _user_id(client, other_headers))
+    event_id = _create_event(
+        client, auth_headers, group_ids=[group_id]
+    ).json()["id"]
+
+    response = client.get(f"/api/events/{event_id}", headers=other_headers)
+
+    assert response.status_code == 404
+
+
+def test_us114_standalone_event_has_no_groups(client, auth_headers):
+    """אירוע בלי קבוצות נשאר אירוע עצמאי (US 113)."""
+
+    assert _create_event(client, auth_headers).json()["groups"] == []
+
+
+# ---------------------------------------------------------------------------
+# US 114 – אירוע לא נשאר חצי-שמור כשהשיוך לקבוצות נכשל
+# ---------------------------------------------------------------------------
+
+def test_us114_ac4_failed_group_link_removes_event(
+    client, auth_headers, fake_database, monkeypatch
+):
+    """קריטריון 4: אם שמירת השיוך נכשלה, האירוע לא נשאר כאירוע עצמאי."""
+
+    import event_repository
+    from errors import DatabaseError
+
+    group_id = _create_group(client, auth_headers)
+
+    def failing_link(event_id, group_ids):
+        raise DatabaseError("link_groups failed")
+
+    monkeypatch.setattr(event_repository, "link_groups", failing_link)
+
+    response = _create_event(client, auth_headers, group_ids=[group_id])
+
+    assert response.status_code == 500
+    assert fake_database.tables["events"].rows == []

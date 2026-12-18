@@ -92,3 +92,49 @@ alter table public.events enable row level security;
 -- בפרויקטים חדשים של Supabase טבלה חדשה לא מקבלת הרשאות אוטומטית.
 -- השרת מתחבר עם המפתח הסודי (תפקיד השרת), ולכן נותנים הרשאות רק לו.
 grant select, insert, update, delete on public.events to service_role;
+
+-- ============================================================
+-- US 114: groups, group_members, event_groups – אירוע קבוצתי
+-- גרסה מינימלית של הקבוצות, כדי לאפשר שיוך אירוע לקבוצות.
+-- Epic 83 (קבוצות) ירחיב את הטבלאות האלה (תיאור, הזמנות לקבוצה ועוד).
+-- ============================================================
+
+create table if not exists public.groups (
+    id          uuid        primary key default gen_random_uuid(),
+    name        text        not null check (char_length(btrim(name)) between 1 and 100),
+    created_by  bigint      not null references public.users (id) on delete cascade,
+    created_at  timestamptz not null default now()
+);
+
+-- עמודות התצוגה שכבר נוספו לטבלה ב-Supabase (Epic 83, US 97). כאן כדי שהקובץ יתאים ל-DB.
+alter table public.groups add column if not exists description text not null default '';
+alter table public.groups add column if not exists icon        text not null default '👥';
+alter table public.groups add column if not exists color       text not null default '#4f46e5';
+
+-- חברות בקבוצה. היוצרת מקבלת תפקיד admin (מנהלת הקבוצה).
+create table if not exists public.group_members (
+    group_id   uuid        not null references public.groups (id) on delete cascade,
+    user_id    bigint      not null references public.users (id) on delete cascade,
+    role       text        not null default 'member' check (role in ('admin', 'member')),
+    joined_at  timestamptz not null default now(),
+    primary key (group_id, user_id)
+);
+
+create index if not exists group_members_user_id_idx
+    on public.group_members (user_id);
+
+-- שיוך אירוע לקבוצה אחת או יותר. השיוך לא נותן גישה לאירוע (US 114 קריטריון 6).
+create table if not exists public.event_groups (
+    event_id  uuid not null references public.events (id) on delete cascade,
+    group_id  uuid not null references public.groups (id) on delete cascade,
+    primary key (event_id, group_id)
+);
+
+alter table public.groups enable row level security;
+alter table public.group_members enable row level security;
+alter table public.event_groups enable row level security;
+
+-- הרשאות לשרת בלבד (ראו הבלוק של US 113)
+grant select, insert, update, delete on public.groups        to service_role;
+grant select, insert, update, delete on public.group_members to service_role;
+grant select, insert, update, delete on public.event_groups  to service_role;
