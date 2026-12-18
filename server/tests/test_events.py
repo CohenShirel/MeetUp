@@ -414,3 +414,161 @@ def test_us114_ac4_failed_group_link_removes_event(
 
     assert response.status_code == 500
     assert fake_database.tables["events"].rows == []
+
+
+# ---------------------------------------------------------------------------
+# US 115 – עריכת פרטי אירוע
+# ---------------------------------------------------------------------------
+
+def _cancel_directly(fake_database, event_id):
+    """מסמנת אירוע כמבוטל ישירות ב-DB המזויף (הביטול עצמו הוא US 116)."""
+
+    for row in fake_database.tables["events"].rows:
+        if row["id"] == event_id:
+            row["status"] = "cancelled"
+
+
+def test_us115_ac1_ac3_ac4_organizer_can_edit(client, auth_headers):
+    """קריטריונים 1, 3 ו-4: המארגנת משנה שם ותיאור והשינוי נשמר."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    response = client.patch(
+        f"/api/events/{event_id}",
+        json={"name": "פיקניק בים", "description": "נפגשות בחוף"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "פיקניק בים"
+    assert response.json()["updated_at"] is not None
+
+
+def test_us115_ac5_updated_details_are_shown(client, auth_headers):
+    """קריטריון 5: אחרי השמירה רואים את הפרטים המעודכנים."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    client.patch(
+        f"/api/events/{event_id}",
+        json={"description": "תיאור חדש"},
+        headers=auth_headers
+    )
+
+    body = client.get(f"/api/events/{event_id}", headers=auth_headers).json()
+
+    assert body["description"] == "תיאור חדש"
+    assert body["name"] == "פיקניק בפארק"
+
+
+def test_us115_ac1_other_user_cannot_edit(
+    client, auth_headers, other_headers
+):
+    """קריטריון 1: משתמשת שאינה המארגנת מקבלת 403, והאירוע לא משתנה."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    response = client.patch(
+        f"/api/events/{event_id}", json={"name": "נפרץ"}, headers=other_headers
+    )
+
+    assert response.status_code == 403
+
+    body = client.get(f"/api/events/{event_id}", headers=auth_headers).json()
+
+    assert body["name"] == "פיקניק בפארק"
+
+
+def test_us115_ac7_group_admin_cannot_edit(
+    client, auth_headers, other_headers, fake_database
+):
+    """קריטריון 7 (וגם US 114 קריטריון 7): מנהלת הקבוצה לא יכולה לערוך."""
+
+    group_id = _create_group(client, other_headers)
+    _join_group(fake_database, group_id, _user_id(client, auth_headers))
+    event_id = _create_event(
+        client, auth_headers, group_ids=[group_id]
+    ).json()["id"]
+
+    response = client.patch(
+        f"/api/events/{event_id}", json={"name": "x"}, headers=other_headers
+    )
+
+    assert response.status_code == 403
+
+
+def test_us115_ac8_cannot_edit_cancelled_event(
+    client, auth_headers, fake_database
+):
+    """קריטריון 8: אי אפשר לערוך אירוע שבוטל."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+    _cancel_directly(fake_database, event_id)
+
+    response = client.patch(
+        f"/api/events/{event_id}", json={"name": "x"}, headers=auth_headers
+    )
+
+    assert response.status_code == 409
+
+
+def test_us115_ac3_cannot_save_empty_name(client, auth_headers):
+    """קריטריון 3: גם בעריכה, השם לא יכול להיות ריק."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    response = client.patch(
+        f"/api/events/{event_id}", json={"name": "  "}, headers=auth_headers
+    )
+
+    assert response.status_code == 422
+
+
+def test_us115_empty_update_is_rejected(client, auth_headers):
+    """מקרה קצה: בקשה בלי שדות לעדכון נדחית."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    response = client.patch(
+        f"/api/events/{event_id}", json={}, headers=auth_headers
+    )
+
+    assert response.status_code == 422
+
+
+def test_us115_organizer_cannot_be_changed(
+    client, auth_headers, registered_user
+):
+    """אבטחה: אי אפשר להחליף מארגנת דרך גוף הבקשה."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    body = client.patch(
+        f"/api/events/{event_id}",
+        json={"name": "חדש", "organizer_id": "someone-else"},
+        headers=auth_headers
+    ).json()
+
+    assert body["organizer_id"] == registered_user["user"]["id"]
+
+
+def test_us115_edit_requires_authentication(client, auth_headers):
+    """דרישת אבטחה: עריכה דורשת התחברות."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    response = client.patch(f"/api/events/{event_id}", json={"name": "x"})
+
+    assert response.status_code == 401
+
+
+def test_us115_edit_missing_event_returns_404(client, auth_headers):
+    """מקרה קצה: עריכת אירוע שלא קיים מחזירה 404."""
+
+    response = client.patch(
+        "/api/events/00000000-0000-0000-0000-000000000000",
+        json={"name": "x"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 404

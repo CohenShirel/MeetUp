@@ -79,6 +79,24 @@ class FakeQuery:
         return FakeResponse([self._project(row) for row in matches])
 
 
+class FakeUpdate(FakeQuery):
+    """עדכון שורות שעומדות בתנאי, כמו update(...).eq(...) ב-Supabase."""
+
+    def __init__(self, rows, values):
+        super().__init__(rows)
+        self._values = values
+
+    def execute(self):
+        response = super().execute()
+        ids = {row["id"] for row in response.data}
+
+        for row in self._rows:
+            if row.get("id") in ids:
+                row.update(self._values)
+
+        return FakeResponse([dict(row) for row in self._rows if row.get("id") in ids])
+
+
 class FakeDelete(FakeQuery):
     """מחיקת שורות שעומדות בתנאי, כמו delete().eq(...) ב-Supabase.
 
@@ -105,6 +123,9 @@ class FakeTable:
 
     def delete(self):
         return FakeDelete(self.rows).select("*")
+
+    def update(self, values):
+        return FakeUpdate(self.rows, dict(values))
 
     def insert(self, values):
         # כמו ב-Supabase: אפשר להוסיף שורה אחת או רשימת שורות

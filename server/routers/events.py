@@ -7,7 +7,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 import event_repository
 import group_repository
 from errors import DatabaseError
-from models import EventCreateRequest, EventDetails, EventGroup
+from models import (
+    EventCreateRequest,
+    EventDetails,
+    EventGroup,
+    EventUpdateRequest
+)
 from security import get_current_user
 
 
@@ -92,6 +97,16 @@ def _find_event_or_404(event_id: str) -> dict:
         raise not_found
 
     return event
+
+
+def require_active(event: dict) -> None:
+    """חוסם שינוי של אירוע שבוטל (US 115 קריטריון 8, US 116 קריטריון 7)."""
+
+    if event.get("status") == "cancelled":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="לא ניתן לערוך אירוע שבוטל"
+        )
 
 
 def require_organizer(event_id: str, user: dict) -> dict:
@@ -220,3 +235,49 @@ def get_event(
         raise _database_error() from error
 
     return _to_details(event, current_user, groups)
+
+
+# ---------------------------------------------------------------------------
+# US 115 – עריכת פרטי אירוע
+# ---------------------------------------------------------------------------
+
+@router.patch("/{event_id}", response_model=EventDetails)
+def update_event(
+    event_id: str,
+    changes: EventUpdateRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    """מעדכן את שם האירוע ו/או התיאור שלו."""
+
+    # קריטריונים 1 ו-7: רק המארגנת, גם לא מנהלת של קבוצה משויכת
+    event = require_organizer(event_id, current_user)
+
+    # קריטריון 8: אין עריכה של אירוע שבוטל
+    # קריטריון 6: אין חסימה לפי תאריך, אז אירוע פעיל שתאריכו עבר עדיין ניתן לעריכה
+    require_active(event)
+
+    # קריטריון 3: רק השדות הניתנים לעריכה (שם ותיאור)
+    values = changes.model_dump(exclude_none=True)
+
+    if not values:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="לא נשלחו פרטים לעדכון"
+        )
+
+    try:
+        # קריטריון 4: השינויים נשמרים
+        updated = event_repository.update_event(event["id"], values)
+        groups = _event_groups(event["id"])
+
+    except DatabaseError as error:
+        raise _database_error() from error
+
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="האירוע לא נמצא"
+        )
+
+    # קריטריון 5: מחזירים את הפרטים המעודכנים
+    return _to_details(updated, current_user, groups)
