@@ -1,17 +1,25 @@
-"""הזמנות לאירוע: US 121 (הזמנת משתמשות רשומות)."""
+"""הזמנות לאירוע: US 121 (הזמנת משתמשות רשומות), US 125 (אישור הזמנה)."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+import event_repository
 import invitation_repository
 import user_repository
 from errors import DatabaseError
 from event_access import (
     database_error,
+    event_not_found,
+    find_event_or_404,
     is_organizer,
     require_active,
     require_organizer
 )
-from models import InvitationCreateRequest, Invitee
+from models import (
+    InvitationAccepted,
+    InvitationCreateRequest,
+    Invitee,
+    PendingInvitation
+)
 from security import get_current_user
 
 
@@ -127,3 +135,90 @@ def list_invitees(
         raise database_error() from error
 
     return invitees
+
+
+# ---------------------------------------------------------------------------
+# US 125 – ההזמנות שממתינות לאישור שלי
+# ---------------------------------------------------------------------------
+
+@router.get("/invitations/mine", response_model=list[PendingInvitation])
+def list_my_pending_invitations(current_user: dict = Depends(get_current_user)):
+    """מחזיר את ההזמנות שלי שעוד לא אישרתי, לאירועים שלא בוטלו."""
+
+    try:
+        invitations = invitation_repository.list_pending_for_user(
+            current_user["id"]
+        )
+        events = {
+            str(event["id"]): event
+            for event in event_repository.list_by_ids(
+                [invitation["event_id"] for invitation in invitations]
+            )
+        }
+
+        pending = []
+
+        for invitation in invitations:
+            event = events.get(str(invitation["event_id"]))
+
+            # US 116: אירוע שבוטל כבר לא נגיש למוזמנות
+            if event is None or event.get("status") == "cancelled":
+                continue
+
+            organizer = user_repository.find_by_id(event["organizer_id"])
+
+            pending.append(PendingInvitation(
+                event_id=str(event["id"]),
+                event_name=event["name"],
+                organizer_name=organizer["full_name"] if organizer else "",
+                invited_at=(
+                    str(invitation["created_at"])
+                    if invitation.get("created_at") else None
+                )
+            ))
+
+    except DatabaseError as error:
+        raise database_error() from error
+
+    return pending
+
+
+# ---------------------------------------------------------------------------
+# US 125 – אישור הזמנה לאירוע
+# ---------------------------------------------------------------------------
+
+@router.post("/events/{event_id}/accept", response_model=InvitationAccepted)
+def accept_invitation(
+    event_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """המוזמנת מאשרת את ההזמנה שלה, ומיד מקבלת גישה לאירוע.
+
+    קריטריון 8: בלי התחברות מקבלים 401 (get_current_user), כך שמי שלא
+    רשומה נדרשת להירשם או להתחבר קודם.
+    """
+
+    event = find_event_or_404(event_id)
+
+    try:
+        # קריטריונים 1 ו-2: כל מוזמנת מאשרת רק את ההזמנה שלה, לפי הטוקן
+        invitation = invitation_repository.find(event["id"], current_user["id"])
+
+    except DatabaseError as error:
+        raise database_error() from error
+
+    # מי שלא הוזמנה, או אירוע שבוטל (US 116): 404, בלי לחשוף שהאירוע קיים
+    if invitation is None or event.get("status") == "cancelled":
+        raise event_not_found()
+
+    if invitation["status"] != "accepted":
+        try:
+            # קריטריון 3: המצב מתעדכן ל"אושרה"
+            invitation_repository.accept(invitation["id"])
+
+        except DatabaseError as error:
+            raise database_error() from error
+
+    # קריטריונים 4 ו-5: מעכשיו require_event_access מאשר גישה, בלי לחכות לאף אחת.
+    # קריטריון 7: ההזמנה לא משנה את organizer_id, ולכן אין הרשאות ניהול.
+    return InvitationAccepted(event_id=str(event["id"]), status="accepted")
