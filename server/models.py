@@ -1,8 +1,8 @@
 """מבני המידע שעוברים בין הלקוח לשרת."""
 
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, StringConstraints
 
 
 # לשון הפנייה שנבחרה עבור המשתמשת
@@ -70,6 +70,8 @@ class SearchResponse(BaseModel):
     found: bool
     message: str
     result: Optional[SearchResult] = None
+
+
 class GroupCreate(BaseModel):
     """US 97 – הנתונים הנדרשים ליצירת קבוצה חדשה."""
 
@@ -85,3 +87,39 @@ class GroupInvite(BaseModel):
 
     requester_id: str
     email: EmailStr
+
+
+# ---------------------------------------------------------------------------
+# אירועים
+# ---------------------------------------------------------------------------
+
+# שם ותיאור: רווחים בקצוות נמחקים, ולכן טקסט של רווחים בלבד נחשב ריק
+EventName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
+EventDescription = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+]
+
+# מצב האירוע: פעיל, או מבוטל (US 116)
+EventStatus = Literal["active", "cancelled"]
+
+
+class EventCreateRequest(BaseModel):
+    """US 113 – הנתונים הנדרשים ליצירת אירוע: שם ותיאור חובה."""
+
+    name: EventName
+    description: EventDescription
+
+
+class EventDetails(BaseModel):
+    """US 113 – פרטי אירוע כפי שהם מוחזרים ללקוח."""
+
+    id: str
+    name: str
+    description: str
+    organizer_id: str
+    status: EventStatus
+    is_organizer: bool
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
