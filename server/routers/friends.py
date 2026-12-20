@@ -1,9 +1,7 @@
 """US 93 – שליחת בקשת חברות."""
 
-from uuid import UUID
-
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import database
 import user_repository
@@ -17,7 +15,8 @@ router = APIRouter(prefix="/api/friends", tags=["friends"])
 class FriendRequest(BaseModel):
     """מזהה המשתמשת שאליה נשלחת הבקשה."""
 
-    receiver_id: UUID
+    # users.id הוא bigint ב-Supabase
+    receiver_id: int = Field(gt=0, le=2**63 - 1)
 
 
 @router.post("/requests", status_code=status.HTTP_201_CREATED)
@@ -27,8 +26,8 @@ def send_friend_request(
 ):
     """שומר בקשת חברות חדשה בין שתי משתמשות."""
 
-    sender_id = str(current_user["id"])
-    receiver_id = str(request.receiver_id)
+    sender_id = int(current_user["id"])
+    receiver_id = request.receiver_id
 
     if sender_id == receiver_id:
         raise HTTPException(status_code=400, detail="לא ניתן לשלוח בקשה לעצמך")

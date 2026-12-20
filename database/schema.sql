@@ -65,10 +65,11 @@ end $$;
 alter table public.users enable row level security;
 
 -- US 93 / Task 226 – בקשות חברות וקשרי חברות
+-- המזהים הם bigint כי users.id ב-Supabase הוא bigint (לא uuid כמו בבלוק של users למעלה).
 create table if not exists public.friendships (
     id          uuid        primary key default gen_random_uuid(),
-    sender_id   uuid        not null references public.users(id) on delete cascade,
-    receiver_id uuid        not null references public.users(id) on delete cascade,
+    sender_id   bigint      not null references public.users(id) on delete cascade,
+    receiver_id bigint      not null references public.users(id) on delete cascade,
     status      text        not null default 'pending'
                             check (status in ('pending', 'accepted', 'rejected')),
     created_at  timestamptz not null default now(),

@@ -1,7 +1,5 @@
 """בדיקות לסיפור משתמש 93 / Task 226 – שליחת בקשת חברות."""
 
-import uuid
-
 import pytest
 
 
@@ -42,8 +40,8 @@ def test_send_request_saves_pending_friendship(
     rows = fake_database.table("friendships").rows
 
     assert len(rows) == 1
-    assert rows[0]["sender_id"] == registered_user["user"]["id"]
-    assert rows[0]["receiver_id"] == other_user["user"]["id"]
+    assert rows[0]["sender_id"] == int(registered_user["user"]["id"])
+    assert rows[0]["receiver_id"] == int(other_user["user"]["id"])
     assert rows[0]["status"] == "pending"
 
 
@@ -67,7 +65,7 @@ def test_unknown_receiver_is_rejected(client, auth_headers):
 
     response = client.post(
         URL,
-        json={"receiver_id": str(uuid.uuid4())},
+        json={"receiver_id": 999999},
         headers=auth_headers
     )
 
@@ -75,11 +73,11 @@ def test_unknown_receiver_is_rejected(client, auth_headers):
 
 
 def test_invalid_receiver_id_is_rejected(client, auth_headers):
-    """מזהה שאינו UUID תקין נדחה."""
+    """מזהה שאינו מספר נדחה."""
 
     response = client.post(
         URL,
-        json={"receiver_id": "not-a-uuid"},
+        json={"receiver_id": "not-a-number"},
         headers=auth_headers
     )
 
