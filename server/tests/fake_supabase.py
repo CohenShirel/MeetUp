@@ -59,8 +59,9 @@ class FakeQuery:
 class FakeTable:
     """טבלה המחזיקה את השורות בזיכרון."""
 
-    def __init__(self, rows):
+    def __init__(self, rows, numeric_ids=False):
         self.rows = rows
+        self._numeric_ids = numeric_ids
 
     def select(self, columns="*"):
         return FakeQuery(self.rows).select(columns)
@@ -68,7 +69,10 @@ class FakeTable:
     def insert(self, values):
         row = dict(values)
 
-        row.setdefault("id", str(uuid.uuid4()))
+        row.setdefault(
+            "id",
+            len(self.rows) + 1 if self._numeric_ids else str(uuid.uuid4())
+        )
         row.setdefault(
             "created_at",
             datetime.now(timezone.utc).isoformat()
@@ -83,7 +87,7 @@ class FakeSupabaseClient:
     """לקוח מזויף המחזיק טבלאות בזיכרון."""
 
     def __init__(self):
-        self.tables = {"users": FakeTable([])}
+        self.tables = {"users": FakeTable([], numeric_ids=True)}
 
     def table(self, name):
         if name not in self.tables:
