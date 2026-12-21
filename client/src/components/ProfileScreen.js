@@ -2,13 +2,18 @@ import React, { useEffect, useState } from 'react';
 
 import styles from '../styles';
 import Avatar from './Avatar';
-import { fetchMyProfile } from '../api';
+import { SALUTATIONS, youCan } from '../texts';
+import { fetchMyProfile, updateMySalutation } from '../api';
 
 
 // US 90 – צפייה בפרופיל המשתמשת המחוברת
-function ProfileScreen({ token }) {
+// US 91 – בחירת לשון פנייה והתאמה אישית
+function ProfileScreen({ token, onSalutationChanged }) {
   const [profile, setProfile] = useState(null);
+  const [choice, setChoice] = useState('female');
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
 
   useEffect(() => {
@@ -19,6 +24,7 @@ function ProfileScreen({ token }) {
       .then((data) => {
         if (isMounted) {
           setProfile(data);
+          setChoice(data.salutation);
           setError('');
         }
       })
@@ -32,6 +38,30 @@ function ProfileScreen({ token }) {
       isMounted = false;
     };
   }, [token]);
+
+
+  const save = async () => {
+    setMessage('');
+    setIsSaving(true);
+
+    try {
+      const updated = await updateMySalutation(choice, token);
+
+      setProfile(updated);
+      setMessage('לשון הפנייה נשמרה');
+
+      // הטקסטים בכל המסכים מתעדכנים מיד לפי הבחירה
+      if (onSalutationChanged) {
+        onSalutationChanged(updated.salutation);
+      }
+
+    } catch (requestError) {
+      setMessage(requestError.message);
+
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
 
   if (error) {
@@ -49,6 +79,8 @@ function ProfileScreen({ token }) {
       </section>
     );
   }
+
+  const hasChanged = choice !== profile.salutation;
 
   return (
     <section style={styles.wideCard}>
@@ -70,19 +102,64 @@ function ProfileScreen({ token }) {
           </p>
 
           <p style={{ ...styles.detailRow, ...styles.muted }}>
+            שם משתמש: {profile.username}
+          </p>
+
+          <p style={{ ...styles.detailRow, ...styles.muted }}>
             {profile.email}
           </p>
+
+          {profile.created_at && (
+            <p style={{ ...styles.detailRow, ...styles.muted }}>
+              הצטרפת בתאריך{' '}
+              {new Date(profile.created_at).toLocaleDateString('he-IL')}
+            </p>
+          )}
         </div>
       </div>
 
-      <p style={styles.detailRow}>
-        <strong>לשון פנייה:</strong> {profile.salutation_label}
+      <div style={styles.menuDivider} />
+
+      <h3 style={{ ...styles.sectionTitle, fontSize: '18px' }}>
+        לשון פנייה
+      </h3>
+
+      <p style={styles.sectionSubtitle}>
+        {youCan(profile.salutation)} לבחור איך המערכת תפנה אלייך בכל המסכים
       </p>
 
-      {profile.created_at && (
-        <p style={{ ...styles.detailRow, ...styles.muted }}>
-          הצטרפת בתאריך{' '}
-          {new Date(profile.created_at).toLocaleDateString('he-IL')}
+      <div style={styles.choiceRow}>
+        {SALUTATIONS.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={choice === option.value}
+            style={{
+              ...styles.choice,
+              ...(choice === option.value ? styles.activeChoice : {})
+            }}
+            onClick={() => setChoice(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        disabled={isSaving || !hasChanged}
+        style={{
+          ...styles.primaryButton,
+          opacity: isSaving || !hasChanged ? 0.6 : 1
+        }}
+        onClick={save}
+      >
+        {isSaving ? 'שומרת...' : 'שמירה'}
+      </button>
+
+      {message && (
+        <p aria-live="polite" style={styles.successText}>
+          {message}
         </p>
       )}
     </section>
