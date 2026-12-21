@@ -70,6 +70,8 @@ class SearchResponse(BaseModel):
     found: bool
     message: str
     result: Optional[SearchResult] = None
+
+
 class GroupCreate(BaseModel):
     """US 97 – הנתונים הנדרשים ליצירת קבוצה חדשה."""
 
@@ -77,11 +79,11 @@ class GroupCreate(BaseModel):
     description: str = Field(default="", max_length=500)
     icon: str = Field(min_length=1, max_length=16)
     color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
-    owner_id: str
+    owner_id: Optional[str] = None
 
 
 class GroupInvite(BaseModel):
     """US 105 – הנתונים הנדרשים להזמנת חברה לקבוצה."""
 
-    requester_id: str
+    requester_id: Optional[str] = None
     email: EmailStr

@@ -4,6 +4,16 @@ const SERVER_URL =
   process.env.REACT_APP_SERVER_URL || 'http://localhost:8000';
 
 
+// US 191 – מי שמטפל בפקיעת ההתחברות. האפליקציה רושמת כאן פונקציה
+// שמחזירה את המשתמשת למסך הכניסה, והיא נקראת מכל בקשה שמוחזרת 401.
+let unauthorizedHandler = null;
+
+
+export function onUnauthorized(handler) {
+  unauthorizedHandler = handler;
+}
+
+
 // שליחת בקשה לשרת והחזרת התשובה, או זריקת שגיאה עם הודעה בעברית
 async function request(path, { method = 'GET', body, token } = {}) {
   const headers = {};
@@ -34,7 +44,17 @@ async function request(path, { method = 'GET', body, token } = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(errorMessage(data));
+    const error = new Error(errorMessage(data));
+
+    // US 191 – קוד הסטטוס נשמר כדי שאפשר יהיה לזהות פקיעת התחברות
+    error.status = response.status;
+
+    // US 191 – בקשה ללא הזדהות תקפה מחזירה את המשתמשת למסך הכניסה
+    if (response.status === 401 && unauthorizedHandler) {
+      unauthorizedHandler(error.message);
+    }
+
+    throw error;
   }
 
   return data;
@@ -80,6 +100,7 @@ export function searchUserByEmail(email, token) {
     { token }
   );
 }
+
 
 // US 97 – יצירת קבוצה חדשה
 export function createGroup(group, token) {

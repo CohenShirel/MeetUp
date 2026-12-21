@@ -13,7 +13,7 @@ const SALUTATIONS = [
 
 
 // מסך הכניסה וההרשמה
-function AuthScreen({ onAuthenticated }) {
+function AuthScreen({ onAuthenticated, notice }) {
   const [mode, setMode] = useState('login');
 
   const [fullName, setFullName] = useState('');
@@ -77,6 +77,13 @@ function AuthScreen({ onAuthenticated }) {
         <p style={styles.tagline}>
           תיאום אירועים ומפגשים קבוצתיים בקלות ובסטייל
         </p>
+
+        {/* US 191 – הסבר קצר כשהמערכת החזירה אותנו לכאן */}
+        {notice && (
+          <p aria-live="polite" style={styles.errorText}>
+            {notice}
+          </p>
+        )}
 
         <div style={styles.segmented}>
           <button
