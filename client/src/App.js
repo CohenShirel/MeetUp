@@ -2,27 +2,31 @@ import React, { useEffect, useState } from 'react';
 
 import styles from './styles';
 import { onUnauthorized } from './api';
+import { welcome } from './texts';
 import AuthScreen from './components/AuthScreen';
 import ComingSoon from './components/ComingSoon';
+import HomeScreen from './components/HomeScreen';
 import GroupsSection from './components/GroupsSection';
+import MyEvents from './components/MyEvents';
 import NavBar from './components/NavBar';
 import ProfileScreen from './components/ProfileScreen';
 import UserSearch from './components/UserSearch';
 
 
-// US 191 – המסכים שמופיעים בסרגל הניווט הראשי
+// US 191 קריטריון 1 – פריטי תפריט הניווט הקבוע
 const SCREENS = [
-  { key: 'events', label: 'אירועים' },
+  { key: 'home', label: 'ראשי' },
   { key: 'groups', label: 'קבוצות' },
+  { key: 'events', label: 'אירועים' },
   { key: 'friends', label: 'חברים' },
-  { key: 'profile', label: 'הפרופיל שלי' }
+  { key: 'notifications', label: 'התראות', comingSoon: true }
 ];
 
 
 function App() {
   // הטוקן נשמר בזיכרון האפליקציה בלבד ואינו נכתב לאחסון הדפדפן
   const [session, setSession] = useState(null);
-  const [screen, setScreen] = useState('events');
+  const [screen, setScreen] = useState('home');
   const [notice, setNotice] = useState('');
 
 
@@ -30,7 +34,7 @@ function App() {
   useEffect(() => {
     onUnauthorized((message) => {
       setSession(null);
-      setScreen('events');
+      setScreen('home');
       setNotice(message || 'תוקף ההתחברות פג, יש להתחבר מחדש');
     });
 
@@ -40,14 +44,32 @@ function App() {
 
   const handleAuthenticated = (data) => {
     setNotice('');
-    setScreen('events');
+    setScreen('home');
     setSession(data);
+  };
+
+
+  // US 91 – שינוי לשון הפנייה מתעדכן מיד בכל המסכים
+  const applySalutation = (salutation) => {
+    setSession((current) => {
+      if (!current) {
+        return current;
+      }
+
+      const user = { ...current.user, salutation };
+
+      return {
+        ...current,
+        user,
+        message: welcome(salutation, user.full_name)
+      };
+    });
   };
 
 
   const logout = () => {
     setSession(null);
-    setScreen('events');
+    setScreen('home');
     setNotice('');
   };
 
@@ -63,6 +85,24 @@ function App() {
 
 
   const renderScreen = () => {
+    if (screen === 'home') {
+      return <HomeScreen user={session.user} onSelect={setScreen} />;
+    }
+
+    if (screen === 'events') {
+      return <MyEvents token={session.access_token} />;
+    }
+
+    // קריטריון 4: פריט שעדיין אין לו מסך מציג "בקרוב"
+    if (screen === 'notifications') {
+      return (
+        <ComingSoon
+          title="התראות"
+          description="מרכז ההתראות, כולל הודעות על ביטול אירוע"
+        />
+      );
+    }
+
     if (screen === 'groups') {
       return <GroupsSection token={session.access_token} user={session.user} />;
     }
@@ -83,15 +123,15 @@ function App() {
     }
 
     if (screen === 'profile') {
-      return <ProfileScreen token={session.access_token} />;
+      return (
+        <ProfileScreen
+          token={session.access_token}
+          onSalutationChanged={applySalutation}
+        />
+      );
     }
 
-    return (
-      <ComingSoon
-        title="האירועים שלי"
-        description="כל האירועים שאת מארגנת או משתתפת בהם"
-      />
-    );
+    return <HomeScreen user={session.user} onSelect={setScreen} />;
   };
 
 
