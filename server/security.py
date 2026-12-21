@@ -4,6 +4,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -15,6 +16,35 @@ from errors import DatabaseError
 
 # סכמת האימות: הטוקן נשלח בכותרת Authorization בתבנית Bearer
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+# ---------------------------------------------------------------------------
+# סיסמאות
+# ---------------------------------------------------------------------------
+
+def hash_password(password: str) -> str:
+    """מצפין סיסמה באמצעות bcrypt לפני השמירה בבסיס הנתונים."""
+
+    return bcrypt.hashpw(
+        password.encode("utf-8"),
+        bcrypt.gensalt()
+    ).decode("utf-8")
+
+
+def verify_password(password: str, password_hash: Optional[str]) -> bool:
+    """בודק האם הסיסמה שהוזנה תואמת את הסיסמה המוצפנת השמורה."""
+
+    if not password_hash:
+        return False
+
+    try:
+        return bcrypt.checkpw(
+            password.encode("utf-8"),
+            password_hash.encode("utf-8")
+        )
+
+    except (ValueError, TypeError):
+        return False
 
 
 # ---------------------------------------------------------------------------

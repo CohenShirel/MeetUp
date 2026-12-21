@@ -34,6 +34,8 @@ def _register_second_user(client) -> dict:
         "/api/register",
         json={
             "full_name": "יעל ברק",
+            "username": "yael",
+            "password": "Password123",
             "email": "yael@example.com",
             "salutation": "female"
         }

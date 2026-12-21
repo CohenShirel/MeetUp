@@ -1,18 +1,17 @@
-"""סיפור משתמש 88 – התחברות למערכת באמצעות חשבון קיים."""
+"""סיפור משתמש 88 – התחברות למערכת בשם משתמש ובסיסמה."""
 
 from playwright.sync_api import Page, expect
 
-from conftest import unique_email
 from helpers import expect_main_screen, login, open_login
 
 
-def test_login_form_shows_name_and_email_fields(page: Page, client_url: str):
-    """קריטריון 1: מסך הכניסה כולל שם משתמש וכתובת דוא\"ל."""
+def test_login_form_shows_username_and_password_fields(page: Page, client_url: str):
+    """קריטריון 1: מסך הכניסה כולל שם משתמש וסיסמה."""
 
     open_login(page, client_url)
 
-    expect(page.locator("#full-name")).to_be_visible()
-    expect(page.locator("#email")).to_be_visible()
+    expect(page.locator("#username")).to_be_visible()
+    expect(page.locator("#password")).to_be_visible()
 
 
 def test_login_with_matching_details(
@@ -25,28 +24,28 @@ def test_login_with_matching_details(
     login(
         page,
         client_url,
-        existing_account["full_name"],
-        existing_account["email"]
+        existing_account["username"],
+        existing_account["password"]
     )
 
     expect_main_screen(page)
 
 
-def test_login_with_wrong_name_is_rejected(
+def test_login_with_wrong_password_is_rejected(
     page: Page,
     client_url: str,
     existing_account
 ):
-    """קריטריון 4: שם שאינו תואם לכתובת הדוא\"ל נדחה."""
+    """קריטריון 4: סיסמה שגויה נדחית בהודעה ברורה."""
 
-    login(page, client_url, "מישהי אחרת", existing_account["email"])
+    login(page, client_url, existing_account["username"], "WrongPassword")
 
-    expect(page.get_by_text("אינם תואמים לחשבון קיים")).to_be_visible()
+    expect(page.get_by_text("שם המשתמש או הסיסמה שגויים")).to_be_visible()
 
 
-def test_login_with_unknown_account_is_rejected(page: Page, client_url: str):
-    """קריטריון 4: חשבון שאינו קיים מקבל את אותה הודעת שגיאה בדיוק."""
+def test_login_with_unknown_user_is_rejected(page: Page, client_url: str):
+    """קריטריון 4: שם משתמש שאינו קיים מקבל את אותה הודעה בדיוק."""
 
-    login(page, client_url, "אורחת לא רשומה", unique_email())
+    login(page, client_url, "no-such-user", "Password123")
 
-    expect(page.get_by_text("אינם תואמים לחשבון קיים")).to_be_visible()
+    expect(page.get_by_text("שם המשתמש או הסיסמה שגויים")).to_be_visible()
