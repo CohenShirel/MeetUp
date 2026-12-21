@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 
 import styles from '../styles';
 import Avatar from './Avatar';
+import { salutationBadge } from '../texts';
 
 
 // US 90 / US 191 – תפריט המשתמשת שבראש העמוד
@@ -32,7 +33,7 @@ function UserMenu({ token, user, onLogout, onOpenProfile }) {
           {user.full_name.split(' ')[0]}
           <br />
           <span style={styles.muted}>
-            {user.salutation === 'male' ? 'גבר' : 'אישה'}
+            {salutationBadge(user.salutation)}
           </span>
         </span>
       </button>

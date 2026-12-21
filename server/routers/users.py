@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 import salutation as salutation_text
 import user_repository
 from errors import DatabaseError
-from models import Profile, SearchResponse, SearchResult
+from models import Profile, SalutationUpdate, SearchResponse, SearchResult
 from security import get_current_user
 
 
@@ -26,6 +26,7 @@ def get_my_profile(current_user: dict = Depends(get_current_user)):
     return Profile(
         id=str(current_user["id"]),
         full_name=current_user["full_name"],
+        username=current_user.get("username", ""),
         email=current_user["email"],
         salutation=user_salutation,
         salutation_label=salutation_text.label(user_salutation),
@@ -124,3 +125,35 @@ def get_user_profile(
         )
 
     return get_my_profile(current_user=current_user)
+
+
+# ---------------------------------------------------------------------------
+# US 91 – בחירת לשון פנייה והתאמה אישית
+# ---------------------------------------------------------------------------
+
+@router.patch("/me/salutation", response_model=Profile)
+def update_my_salutation(
+    update: SalutationUpdate,
+    current_user: dict = Depends(get_current_user)
+):
+    """שומר את לשון הפנייה שהמשתמשת בחרה לעצמה בלבד."""
+
+    try:
+        updated_user = user_repository.update_salutation(
+            user_id=str(current_user["id"]),
+            salutation=update.salutation
+        )
+
+    except DatabaseError as error:
+        raise HTTPException(
+            status_code=500,
+            detail="Database operation failed"
+        ) from error
+
+    if updated_user is None:
+        raise HTTPException(
+            status_code=404,
+            detail="המשתמשת לא נמצאה"
+        )
+
+    return get_my_profile(current_user=updated_user)

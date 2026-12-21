@@ -93,6 +93,16 @@ export function fetchMyProfile(token) {
 }
 
 
+// US 91 – שמירת לשון הפנייה שנבחרה
+export function updateMySalutation(salutation, token) {
+  return request('/api/users/me/salutation', {
+    method: 'PATCH',
+    body: { salutation },
+    token
+  });
+}
+
+
 // US 92 – חיפוש משתמשים לפי כתובת דוא"ל
 export function searchUserByEmail(email, token) {
   return request(
@@ -127,4 +137,10 @@ export function inviteToGroup(groupId, payload, token) {
     body: payload,
     token
   });
+}
+
+
+// US 132 – האירועים שלי: מארגנת או משתתפת שאישרה הזמנה
+export function fetchMyEvents(token) {
+  return request('/api/me/events', { token });
 }

@@ -14,7 +14,9 @@ def other_user(client):
         "/api/register",
         json={
             "full_name": "יעל ברק",
+            "username": "yael",
             "email": "yael@example.com",
+            "password": "Password123",
             "salutation": "female"
         }
     )
