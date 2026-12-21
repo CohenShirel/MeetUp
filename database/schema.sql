@@ -86,3 +86,91 @@ alter table public.friendships enable row level security;
 
 -- הרשאה מפורשת לשרת: ב-Supabase טבלאות חדשות אינן נחשפות עוד אוטומטית.
 grant select, insert, update, delete on public.friendships to service_role;
+
+
+-- ============================================================
+-- US 132 / US 136 – אירועים, שיוך לקבוצות והזמנות
+-- הטבלאות נוצרות רק אם אינן קיימות, כדי שאפשר יהיה להריץ את
+-- הקובץ שוב גם אחרי שחברות הצוות יצרו אותן בענפים שלהן.
+-- המזהים של המשתמשות הם bigint, כמו users.id ב-Supabase.
+-- ============================================================
+
+create table if not exists public.events (
+    id            uuid        primary key default gen_random_uuid(),
+    name          text        not null check (char_length(btrim(name)) between 1 and 100),
+    description   text        not null default '',
+    organizer_id  bigint      not null references public.users (id) on delete cascade,
+    status        text        not null default 'active' check (status in ('active', 'cancelled')),
+    created_at    timestamptz not null default now(),
+    updated_at    timestamptz
+);
+
+-- רשימת "האירועים שלי" נשלפת לפי המארגנת
+create index if not exists events_organizer_id_idx
+    on public.events (organizer_id);
+
+
+-- הזמנה אישית לאירוע. רק הזמנה שאושרה מכניסה את האירוע לרשימה שלי.
+create table if not exists public.event_invitations (
+    id            uuid        primary key default gen_random_uuid(),
+    event_id      uuid        not null references public.events (id) on delete cascade,
+    user_id       bigint      not null references public.users (id) on delete cascade,
+    invited_by    bigint      not null references public.users (id) on delete cascade,
+    status        text        not null default 'pending' check (status in ('pending', 'accepted')),
+    created_at    timestamptz not null default now(),
+    responded_at  timestamptz,
+    unique (event_id, user_id)
+);
+
+create index if not exists event_invitations_user_id_idx
+    on public.event_invitations (user_id, status);
+
+
+-- שיוך אירוע לקבוצות. השיוך מוצג בכרטיס האירוע (US 136).
+create table if not exists public.event_groups (
+    event_id  uuid not null references public.events (id) on delete cascade,
+    group_id  uuid not null references public.groups (id) on delete cascade,
+    primary key (event_id, group_id)
+);
+
+
+-- אבטחה: הגישה לטבלאות נעשית אך ורק דרך השרת
+alter table public.events            enable row level security;
+alter table public.event_invitations enable row level security;
+alter table public.event_groups      enable row level security;
+
+grant select, insert, update, delete on public.events            to service_role;
+grant select, insert, update, delete on public.event_invitations to service_role;
+grant select, insert, update, delete on public.event_groups      to service_role;
+
+
+-- ============================================================
+-- התחברות בשם משתמש ובסיסמה
+-- שם המשתמש הוא מזהה הכניסה, והסיסמה נשמרת מוצפנת ב-bcrypt.
+-- ============================================================
+
+alter table public.users add column if not exists username      text;
+alter table public.users add column if not exists password_hash text;
+
+-- השלמת שם משתמש לחשבונות שנוצרו לפני השינוי: החלק שלפני ה-@,
+-- ואם הוא כבר תפוס מצורף אליו מזהה המשתמשת.
+update public.users u
+set username = split_part(u.email, '@', 1)
+where u.username is null
+  and not exists (
+      select 1
+      from public.users other
+      where other.id <> u.id
+        and lower(other.username) = lower(split_part(u.email, '@', 1))
+  );
+
+update public.users
+set username = split_part(email, '@', 1) || id::text
+where username is null;
+
+-- שם משתמש אחד לכל חשבון, ללא תלות באותיות גדולות או קטנות
+create unique index if not exists users_username_unique_idx
+    on public.users (lower(username));
+
+-- הערה: חשבונות שנוצרו לפני השינוי נשארים ללא סיסמה ולכן אינם
+-- יכולים להיכנס. בסביבת הפיתוח יש להירשם מחדש.
