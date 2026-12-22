@@ -81,3 +81,53 @@ def send_friend_request(
             ) from error
         print(f"Failed to create friend request: {error}")
         raise HTTPException(status_code=500, detail="שמירת הבקשה נכשלה") from error
+
+
+# US 93 / Task 227 – תוויות הסטטוס שהלקוח מציג
+STATUS_LABELS = {
+    "pending": "ממתינה לאישור",
+    "accepted": "אושרה",
+    "rejected": "נדחתה",
+}
+
+
+@router.get("/requests/sent")
+def list_sent_friend_requests(current_user: dict = Depends(get_current_user)):
+    """מחזיר את בקשות החברות שהמשתמשת המחוברת שלחה, מהחדשה לישנה."""
+
+    sender_id = int(current_user["id"])
+
+    try:
+        rows = (
+            database.get_client()
+            .table("friendships")
+            .select("id, receiver_id, status, created_at")
+            .eq("sender_id", sender_id)
+            .execute()
+        ).data or []
+
+        requests = []
+        for row in sorted(
+            rows, key=lambda item: str(item.get("created_at") or ""), reverse=True
+        ):
+            receiver = user_repository.find_by_id(row["receiver_id"])
+            if receiver is None:
+                continue
+
+            requests.append({
+                "id": str(row["id"]),
+                "receiver_id": str(row["receiver_id"]),
+                "receiver_full_name": receiver["full_name"],
+                "receiver_email": receiver["email"],
+                "status": row["status"],
+                "status_label": STATUS_LABELS.get(row["status"], row["status"]),
+                "created_at": row.get("created_at"),
+            })
+
+        return requests
+
+    except DatabaseError as error:
+        raise HTTPException(status_code=500, detail="טעינת הבקשות נכשלה") from error
+    except Exception as error:
+        print(f"Failed to load sent friend requests: {error}")
+        raise HTTPException(status_code=500, detail="טעינת הבקשות נכשלה") from error

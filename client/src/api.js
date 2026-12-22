@@ -112,6 +112,22 @@ export function searchUserByEmail(email, token) {
 }
 
 
+// US 93 – שליחת בקשת חברות למשתמשת שנמצאה בחיפוש
+export function sendFriendRequest(receiverId, token) {
+  return request('/api/friends/requests', {
+    method: 'POST',
+    body: { receiver_id: Number(receiverId) },
+    token
+  });
+}
+
+
+// US 93 – בקשות החברות שהמשתמשת המחוברת שלחה
+export function fetchSentFriendRequests(token) {
+  return request('/api/friends/requests/sent', { token });
+}
+
+
 // US 97 – יצירת קבוצה חדשה
 export function createGroup(group, token) {
   return request('/api/groups', { method: 'POST', body: group, token });

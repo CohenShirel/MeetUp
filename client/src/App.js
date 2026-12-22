@@ -5,12 +5,12 @@ import { onUnauthorized } from './api';
 import { welcome } from './texts';
 import AuthScreen from './components/AuthScreen';
 import ComingSoon from './components/ComingSoon';
+import FriendsScreen from './components/FriendsScreen';
 import HomeScreen from './components/HomeScreen';
 import GroupsSection from './components/GroupsSection';
 import MyEvents from './components/MyEvents';
 import NavBar from './components/NavBar';
 import ProfileScreen from './components/ProfileScreen';
-import UserSearch from './components/UserSearch';
 
 
 // US 191 קריטריון 1 – פריטי תפריט הניווט הקבוע
@@ -108,18 +108,7 @@ function App() {
     }
 
     if (screen === 'friends') {
-      return (
-        <>
-          <UserSearch token={session.access_token} />
-
-          <div style={{ height: '20px' }} />
-
-          <ComingSoon
-            title="בקשות חברות"
-            description="ניהול הבקשות שנשלחו ושהתקבלו"
-          />
-        </>
-      );
+      return <FriendsScreen token={session.access_token} />;
     }
 
     if (screen === 'profile') {
