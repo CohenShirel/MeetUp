@@ -128,6 +128,36 @@ export function fetchSentFriendRequests(token) {
 }
 
 
+// US 94 – בקשות החברות שהתקבלו וממתינות לתשובה
+export function fetchReceivedFriendRequests(token) {
+  return request('/api/friends/requests/received', { token });
+}
+
+
+// US 94 – אישור בקשת חברות
+export function acceptFriendRequest(requestId, token) {
+  return request(
+    `/api/friends/requests/${encodeURIComponent(requestId)}/accept`,
+    { method: 'POST', token }
+  );
+}
+
+
+// US 94 – דחיית בקשת חברות
+export function rejectFriendRequest(requestId, token) {
+  return request(
+    `/api/friends/requests/${encodeURIComponent(requestId)}/reject`,
+    { method: 'POST', token }
+  );
+}
+
+
+// US 94 – רשימת החברים
+export function fetchFriends(token) {
+  return request('/api/friends', { token });
+}
+
+
 // US 97 – יצירת קבוצה חדשה
 export function createGroup(group, token) {
   return request('/api/groups', { method: 'POST', body: group, token });
