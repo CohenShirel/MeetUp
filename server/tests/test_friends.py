@@ -156,3 +156,84 @@ def test_send_request_requires_authentication(client, other_user):
     )
 
     assert response.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# Task 227 – רשימת הבקשות שנשלחו
+# ---------------------------------------------------------------------------
+
+SENT_URL = "/api/friends/requests/sent"
+
+
+def test_sent_list_shows_request_as_pending(client, auth_headers, other_user):
+    """קריטריונים 2 ו-3: בקשה שנשלחה מופיעה ברשימה בסטטוס ממתינה לאישור."""
+
+    client.post(
+        URL,
+        json={"receiver_id": other_user["user"]["id"]},
+        headers=auth_headers
+    )
+
+    response = client.get(SENT_URL, headers=auth_headers)
+
+    assert response.status_code == 200
+
+    body = response.json()
+
+    assert len(body) == 1
+    assert body[0]["receiver_id"] == str(other_user["user"]["id"])
+    assert body[0]["receiver_full_name"] == "יעל ברק"
+    assert body[0]["receiver_email"] == "yael@example.com"
+    assert body[0]["status"] == "pending"
+    assert body[0]["status_label"] == "ממתינה לאישור"
+
+
+def test_sent_list_is_empty_without_requests(client, auth_headers):
+    """משתמשת שלא שלחה בקשות מקבלת רשימה ריקה."""
+
+    response = client.get(SENT_URL, headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_sent_list_shows_only_my_requests(
+    client, registered_user, auth_headers, other_user
+):
+    """בקשה שקיבלתי אינה מופיעה ברשימת הבקשות ששלחתי."""
+
+    client.post(
+        URL,
+        json={"receiver_id": registered_user["user"]["id"]},
+        headers={"Authorization": f"Bearer {other_user['access_token']}"}
+    )
+
+    response = client.get(SENT_URL, headers=auth_headers)
+
+    assert response.json() == []
+
+
+def test_cannot_send_request_to_existing_friend(
+    client, fake_database, registered_user, auth_headers, other_user
+):
+    """קריטריון 5: לא ניתן לשלוח בקשה למשתמשת שכבר ברשימת החברים."""
+
+    fake_database.table("friendships").insert({
+        "sender_id": int(other_user["user"]["id"]),
+        "receiver_id": int(registered_user["user"]["id"]),
+        "status": "accepted",
+    })
+
+    response = client.post(
+        URL,
+        json={"receiver_id": other_user["user"]["id"]},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 409
+
+
+def test_sent_list_requires_authentication(client):
+    """דרישת אבטחה: רק משתמשת מחוברת רואה את הבקשות שלה."""
+
+    assert client.get(SENT_URL).status_code == 401
