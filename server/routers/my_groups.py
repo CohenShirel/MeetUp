@@ -18,8 +18,7 @@ router = APIRouter(prefix="/api/me", tags=["groups"])
 def list_groups_of_user(user_id: str) -> list[GroupSummary]:
     """מחזיר את הקבוצות שהמשתמשת חברה בהן, עם התפקיד שלה בכל אחת."""
 
-    memberships = group_repository.list_memberships(user_id)
-    roles = {str(row["group_id"]): row["role"] for row in memberships}
+    roles = group_repository.roles_by_group(user_id)
     groups = group_repository.find_by_ids(list(roles))
 
     return [

@@ -242,23 +242,17 @@ def test_us113_create_event_without_returned_row_raises(monkeypatch):
 # ---------------------------------------------------------------------------
 
 def _create_group(client, headers, name="חברות מהתואר"):
-    """יוצרת קבוצה שהמשתמשת מנהלת, ומחזירה את המזהה שלה.
+    """יוצרת קבוצה דרך ה-endpoint של US 97, ומחזירה את המזהה שלה."""
 
-    יצירת קבוצה שייכת ל-Epic 83 (routers/groups.py), ולכן הבדיקות של
-    אירועים יוצרות את הקבוצה ואת המנהלת שלה ישירות בבסיס הנתונים המזויף.
-    """
+    response = client.post(
+        "/api/groups",
+        json={"name": name, "icon": "👥", "color": "#4f46e5"},
+        headers=headers
+    )
 
-    user_id = _user_id(client, headers)
-    fake = database.get_client()
+    assert response.status_code == 201
 
-    group = fake.table("groups").insert(
-        {"name": name, "created_by": user_id}
-    ).execute().data[0]
-    fake.table("group_members").insert(
-        {"group_id": group["id"], "user_id": user_id, "role": "admin"}
-    ).execute()
-
-    return group["id"]
+    return response.json()["id"]
 
 
 def _user_id(client, headers):

@@ -26,7 +26,7 @@ def _group(name, creator_id):
     fake = database.get_client()
 
     return fake.table("groups").insert(
-        {"name": name, "created_by": creator_id}
+        {"name": name, "owner_id": creator_id}
     ).execute().data[0]["id"]
 
 
@@ -44,7 +44,6 @@ def test_us114_ac1_my_groups_lists_groups_i_belong_to_with_role(
     me = _user_id(client, auth_headers)
     managed = _group("חוג קריאה", me)
     joined = _group("חברות מהתואר", "999")
-    _member(managed, me, "admin")
     _member(joined, me, "member")
 
     response = client.get("/api/me/groups", headers=auth_headers)
@@ -56,13 +55,29 @@ def test_us114_ac1_my_groups_lists_groups_i_belong_to_with_role(
     }
 
 
+def test_us114_ac1_group_created_in_the_app_is_listed_once(client, auth_headers):
+    """קריטריון 1: קבוצה שיצרתי (US 97) מוצעת לי בטופס האירוע, פעם אחת."""
+
+    group_id = client.post(
+        "/api/groups",
+        json={"name": "חברות מהתואר", "icon": "👥", "color": "#4f46e5"},
+        headers=auth_headers
+    ).json()["id"]
+    _member(group_id, _user_id(client, auth_headers), "member")
+
+    response = client.get("/api/me/groups", headers=auth_headers)
+
+    assert response.json() == [
+        {"id": group_id, "name": "חברות מהתואר", "role": "admin"}
+    ]
+
+
 def test_us114_my_groups_excludes_groups_of_others(client, auth_headers):
     """קבוצה שאני לא חברה בה לא מופיעה ברשימה שלי."""
 
     other_headers = _register(client, "יעל ברק", "yael@example.com")
     other = _user_id(client, other_headers)
-    group = _group("של יעל", other)
-    _member(group, other, "admin")
+    _group("של יעל", other)
 
     response = client.get("/api/me/groups", headers=auth_headers)
 
