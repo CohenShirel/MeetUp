@@ -28,9 +28,13 @@ def client_url() -> str:
 def new_account() -> dict:
     """פרטי חשבון חדש שטרם נרשם."""
 
+    email = unique_email()
+
     return {
         "full_name": "טליה חליוה",
-        "email": unique_email(),
+        "username": email.split("@")[0],
+        "email": email,
+        "password": "Password123",
         "salutation": "female"
     }
 
@@ -39,9 +43,12 @@ def new_account() -> dict:
 def existing_account(page) -> dict:
     """חשבון שכבר קיים במערכת, שנוצר ישירות מול השרת."""
 
+    email = unique_email()
     account = {
         "full_name": "רוני כהן",
-        "email": unique_email(),
+        "username": email.split("@")[0],
+        "email": email,
+        "password": "Password123",
         "salutation": "female"
     }
 
@@ -52,9 +59,12 @@ def existing_account(page) -> dict:
 def second_account(page) -> dict:
     """חשבון נוסף, לבדיקות החיפוש."""
 
+    email = unique_email()
     account = {
         "full_name": "יעל ברק",
-        "email": unique_email(),
+        "username": email.split("@")[0],
+        "email": email,
+        "password": "Password123",
         "salutation": "female"
     }
 
