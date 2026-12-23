@@ -186,7 +186,7 @@ def test_us113_my_events_lists_only_events_i_organize(
     for index, row in enumerate(fake_database.tables["events"].rows):
         row["created_at"] = f"2026-01-0{index + 1}T00:00:00+00:00"
 
-    response = client.get("/api/events/mine", headers=auth_headers)
+    response = client.get("/api/me/events", headers=auth_headers)
 
     assert response.status_code == 200
     assert [event["name"] for event in response.json()] == ["שני", "ראשון"]
@@ -195,7 +195,7 @@ def test_us113_my_events_lists_only_events_i_organize(
 def test_us113_my_events_empty(client, auth_headers):
     """מקרה קצה: משתמשת בלי אירועים מקבלת רשימה ריקה."""
 
-    response = client.get("/api/events/mine", headers=auth_headers)
+    response = client.get("/api/me/events", headers=auth_headers)
 
     assert response.status_code == 200
     assert response.json() == []
@@ -204,7 +204,7 @@ def test_us113_my_events_empty(client, auth_headers):
 def test_us113_my_events_requires_authentication(client):
     """דרישת אבטחה: הרשימה דורשת התחברות."""
 
-    assert client.get("/api/events/mine").status_code == 401
+    assert client.get("/api/me/events").status_code == 401
 
 
 def test_us113_create_event_without_returned_row_raises(monkeypatch):

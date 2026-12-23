@@ -127,23 +127,6 @@ def create_event(
 
 
 # ---------------------------------------------------------------------------
-# US 113 – האירועים שאני מארגנת
-# ---------------------------------------------------------------------------
-
-@router.get("/mine", response_model=list[EventDetails])
-def list_my_events(current_user: dict = Depends(get_current_user)):
-    """מחזיר את האירועים שהמשתמשת המחוברת מארגנת."""
-
-    try:
-        events = event_repository.list_by_organizer(current_user["id"])
-
-    except DatabaseError as error:
-        raise _database_error() from error
-
-    return [_to_details(event, current_user) for event in events]
-
-
-# ---------------------------------------------------------------------------
 # US 113 – צפייה באירוע
 # ---------------------------------------------------------------------------
 
