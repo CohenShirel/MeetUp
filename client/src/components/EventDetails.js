@@ -5,37 +5,37 @@ import styles from '../styles';
 import { fetchEvent } from '../api';
 
 
-// ההודעה שהשרת מחזיר ב-404 (event_access.event_not_found)
-const NOT_FOUND = 'האירוע לא נמצא';
+// 404: האירוע לא קיים, או שאין אליו גישה (event_access.event_not_found)
+const isNotFound = (error) => Boolean(error) && error.status === 404;
 
 
 // US 113 – עמוד פרטי אירוע
 // US 126 – רק המארגנת ומי שאישרה הזמנה רואות אותו. לכל השאר השרת מחזיר 404
 function EventDetails({ token, eventId, onBack, onEdit }) {
   const [event, setEvent] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
 
 
   useEffect(() => {
     fetchEvent(eventId, token)
       .then(setEvent)
-      .catch((requestError) => setError(requestError.message));
+      .catch(setError);
   }, [eventId, token]);
 
 
   // 404 גם אחרי שהאירוע נטען (למשל עריכה של אירוע שנמחק): מסתירים את הפרטים
-  const showError = (message) => {
-    if (message === NOT_FOUND) {
+  const showError = (requestError) => {
+    if (isNotFound(requestError)) {
       setEvent(null);
     }
-    setError(message);
+    setError(requestError);
   };
 
 
   return (
     <section style={styles.wideCard}>
       {/* US 126 קריטריונים 3 ו-6: בלי גישה רואים רק שהאירוע לא נמצא, בלי שום פרט */}
-      {error === NOT_FOUND && (
+      {isNotFound(error) && (
         <>
           <h2 style={styles.sectionTitle}>האירוע לא נמצא</h2>
           <p style={styles.muted}>
@@ -45,7 +45,9 @@ function EventDetails({ token, eventId, onBack, onEdit }) {
         </>
       )}
 
-      {error && error !== NOT_FOUND && <p style={styles.errorText}>{error}</p>}
+      {error && !isNotFound(error) && (
+        <p style={styles.errorText}>{error.message}</p>
+      )}
 
       {!error && !event && <p style={styles.muted}>טוענת...</p>}
 
@@ -95,7 +97,7 @@ function EventDetails({ token, eventId, onBack, onEdit }) {
           <button
             style={styles.smallPrimaryButton}
             type="button"
-            onClick={() => onEdit(event.id).catch((e) => showError(e.message))}
+            onClick={() => onEdit(event.id).catch(showError)}
           >
             עריכה
           </button>
