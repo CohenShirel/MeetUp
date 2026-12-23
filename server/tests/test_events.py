@@ -10,7 +10,13 @@ def _register(client, full_name, email):
 
     response = client.post(
         "/api/register",
-        json={"full_name": full_name, "email": email, "salutation": "female"}
+        json={
+            "full_name": full_name,
+            "username": email.split("@")[0],
+            "password": "Password123",
+            "email": email,
+            "salutation": "female"
+        }
     )
 
     assert response.status_code == 201
@@ -182,7 +188,7 @@ def test_us113_my_events_lists_only_events_i_organize(
     for index, row in enumerate(fake_database.tables["events"].rows):
         row["created_at"] = f"2026-01-0{index + 1}T00:00:00+00:00"
 
-    response = client.get("/api/events/mine", headers=auth_headers)
+    response = client.get("/api/me/events", headers=auth_headers)
 
     assert response.status_code == 200
     assert [event["name"] for event in response.json()] == ["שני", "ראשון"]
@@ -191,7 +197,7 @@ def test_us113_my_events_lists_only_events_i_organize(
 def test_us113_my_events_empty(client, auth_headers):
     """מקרה קצה: משתמשת בלי אירועים מקבלת רשימה ריקה."""
 
-    response = client.get("/api/events/mine", headers=auth_headers)
+    response = client.get("/api/me/events", headers=auth_headers)
 
     assert response.status_code == 200
     assert response.json() == []
@@ -200,7 +206,7 @@ def test_us113_my_events_empty(client, auth_headers):
 def test_us113_my_events_requires_authentication(client):
     """דרישת אבטחה: הרשימה דורשת התחברות."""
 
-    assert client.get("/api/events/mine").status_code == 401
+    assert client.get("/api/me/events").status_code == 401
 
 
 def test_us113_create_event_without_returned_row_raises(monkeypatch):
@@ -236,23 +242,17 @@ def test_us113_create_event_without_returned_row_raises(monkeypatch):
 # ---------------------------------------------------------------------------
 
 def _create_group(client, headers, name="חברות מהתואר"):
-    """יוצרת קבוצה שהמשתמשת מנהלת, ומחזירה את המזהה שלה.
+    """יוצרת קבוצה דרך ה-endpoint של US 97, ומחזירה את המזהה שלה."""
 
-    יצירת קבוצה שייכת ל-Epic 83 (routers/groups.py), ולכן הבדיקות של
-    אירועים יוצרות את הקבוצה ואת המנהלת שלה ישירות בבסיס הנתונים המזויף.
-    """
+    response = client.post(
+        "/api/groups",
+        json={"name": name, "icon": "👥", "color": "#4f46e5"},
+        headers=headers
+    )
 
-    user_id = _user_id(client, headers)
-    fake = database.get_client()
+    assert response.status_code == 201
 
-    group = fake.table("groups").insert(
-        {"name": name, "created_by": user_id}
-    ).execute().data[0]
-    fake.table("group_members").insert(
-        {"group_id": group["id"], "user_id": user_id, "role": "admin"}
-    ).execute()
-
-    return group["id"]
+    return response.json()["id"]
 
 
 def _user_id(client, headers):

@@ -16,6 +16,8 @@ def test_register_creates_new_account(client):
         "/api/register",
         json={
             "full_name": "נועה כהן",
+            "username": "noa",
+            "password": "Password123",
             "email": "noa@example.com",
             "salutation": "female"
         }
@@ -50,6 +52,8 @@ def test_register_rejects_invalid_email(client):
         "/api/register",
         json={
             "full_name": "דנה לוי",
+            "username": "not-an-email",
+            "password": "Password123",
             "email": "not-an-email",
             "salutation": "female"
         }
@@ -65,6 +69,8 @@ def test_register_rejects_unknown_salutation(client):
         "/api/register",
         json={
             "full_name": "דנה לוי",
+            "username": "dana",
+            "password": "Password123",
             "email": "dana@example.com",
             "salutation": "unknown"
         }
@@ -80,6 +86,8 @@ def test_register_rejects_duplicate_email(client, registered_user):
         "/api/register",
         json={
             "full_name": "שם אחר",
+            "username": "thaliva",
+            "password": "Password123",
             "email": "thaliva@acad.jct.ac.il",
             "salutation": "male"
         }
@@ -90,7 +98,7 @@ def test_register_rejects_duplicate_email(client, registered_user):
 
 
 # ---------------------------------------------------------------------------
-# US 88 – התחברות למערכת באמצעות חשבון קיים
+# US 88 – התחברות למערכת באמצעות שם משתמש וסיסמה
 # ---------------------------------------------------------------------------
 
 def test_login_with_matching_details(client, registered_user):
@@ -98,10 +106,7 @@ def test_login_with_matching_details(client, registered_user):
 
     response = client.post(
         "/api/login",
-        json={
-            "full_name": "טליה חליוה",
-            "email": "thaliva@acad.jct.ac.il"
-        }
+        json={"username": "thaliva", "password": "Password123"}
     )
 
     assert response.status_code == 200
@@ -111,7 +116,7 @@ def test_login_with_matching_details(client, registered_user):
     assert body["user"]["id"] == registered_user["user"]["id"]
     assert body["access_token"]
 
-    # הטוקן מזהה את החשבון שאומת בלבד (קריטריון 6)
+    # הטוקן מזהה את החשבון שאומת (קריטריון 6)
     payload = jwt.decode(
         body["access_token"],
         config.JWT_SECRET,
@@ -121,47 +126,51 @@ def test_login_with_matching_details(client, registered_user):
     assert payload["sub"] == registered_user["user"]["id"]
 
 
-def test_login_is_not_case_sensitive(client, registered_user):
-    """כתובת דוא\"ל ורווחים מיותרים אינם מונעים כניסה תקינה."""
+def test_login_is_not_case_sensitive_for_the_username(client, registered_user):
+    """אותיות גדולות בשם המשתמש אינן מונעות כניסה תקינה."""
 
     response = client.post(
         "/api/login",
-        json={
-            "full_name": "  טליה   חליוה ",
-            "email": "THALIVA@acad.jct.ac.il"
-        }
+        json={"username": "ThaLiva", "password": "Password123"}
     )
 
     assert response.status_code == 200
 
 
-def test_login_with_wrong_name_is_rejected(client, registered_user):
-    """קריטריון 4: שם שאינו תואם לכתובת הדוא\"ל נדחה."""
+def test_login_with_wrong_password_is_rejected(client, registered_user):
+    """קריטריון 4: סיסמה שגויה נדחית."""
 
     response = client.post(
         "/api/login",
-        json={
-            "full_name": "מישהי אחרת",
-            "email": "thaliva@acad.jct.ac.il"
-        }
+        json={"username": "thaliva", "password": "WrongPassword"}
     )
 
     assert response.status_code == 401
-    assert "אינם תואמים" in response.json()["detail"]
+    assert "שגויים" in response.json()["detail"]
 
 
-def test_login_with_unknown_account_is_rejected(client):
-    """קריטריון 4: חשבון שאינו קיים מקבל הודעת שגיאה."""
+def test_login_with_unknown_username_is_rejected(client):
+    """קריטריון 4: שם משתמש שאינו קיים מקבל את אותה הודעה בדיוק."""
 
     response = client.post(
         "/api/login",
-        json={
-            "full_name": "אורחת",
-            "email": "nobody@example.com"
-        }
+        json={"username": "nobody", "password": "Password123"}
     )
 
     assert response.status_code == 401
+    assert "שגויים" in response.json()["detail"]
+
+
+def test_password_is_never_returned(client, registered_user):
+    """דרישת אבטחה: הסיסמה המוצפנת אינה חוזרת ללקוח."""
+
+    body = client.post(
+        "/api/login",
+        json={"username": "thaliva", "password": "Password123"}
+    ).json()
+
+    assert "password" not in str(body)
+    assert "password_hash" not in str(body)
 
 
 def test_login_is_blocked_after_repeated_failures(client, registered_user):
@@ -170,18 +179,64 @@ def test_login_is_blocked_after_repeated_failures(client, registered_user):
     for _ in range(config.MAX_LOGIN_ATTEMPTS):
         client.post(
             "/api/login",
-            json={
-                "full_name": "ניחוש שגוי",
-                "email": "thaliva@acad.jct.ac.il"
-            }
+            json={"username": "thaliva", "password": "GuessGuess"}
         )
 
     response = client.post(
         "/api/login",
-        json={
-            "full_name": "טליה חליוה",
-            "email": "thaliva@acad.jct.ac.il"
-        }
+        json={"username": "thaliva", "password": "Password123"}
     )
 
     assert response.status_code == 429
+
+
+def test_registration_rejects_a_taken_username(client, registered_user):
+    """שם משתמש תפוס אינו מאפשר הרשמה."""
+
+    response = client.post(
+        "/api/register",
+        json={
+            "full_name": "מישהי אחרת",
+            "username": "Thaliva",
+            "email": "another@example.com",
+            "password": "Password123",
+            "salutation": "female"
+        }
+    )
+
+    assert response.status_code == 409
+    assert "שם המשתמש" in response.json()["detail"]
+
+
+def test_registration_rejects_a_short_password(client):
+    """סיסמה קצרה מדי נדחית."""
+
+    response = client.post(
+        "/api/register",
+        json={
+            "full_name": "דנה לוי",
+            "username": "dana",
+            "email": "dana@example.com",
+            "password": "short",
+            "salutation": "female"
+        }
+    )
+
+    assert response.status_code == 422
+
+
+def test_registration_rejects_an_invalid_username(client):
+    """שם משתמש עם תווים שאינם מותרים נדחה."""
+
+    response = client.post(
+        "/api/register",
+        json={
+            "full_name": "דנה לוי",
+            "username": "דנה לוי",
+            "email": "dana2@example.com",
+            "password": "Password123",
+            "salutation": "female"
+        }
+    )
+
+    assert response.status_code == 422

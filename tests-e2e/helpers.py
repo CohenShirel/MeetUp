@@ -21,6 +21,7 @@ def fill_registration(page: Page, account: dict) -> None:
     """ממלא את טופס ההרשמה בפרטי החשבון."""
 
     page.locator("#full-name").fill(account["full_name"])
+    page.locator("#username").fill(account["username"])
 
     salutation_label = (
         "גבר (לשון זכר)"
@@ -31,6 +32,7 @@ def fill_registration(page: Page, account: dict) -> None:
     page.get_by_role("button", name=salutation_label).click()
 
     page.locator("#email").fill(account["email"])
+    page.locator("#password").fill(account["password"])
 
 
 def register(page: Page, client_url: str, account: dict) -> None:
@@ -41,12 +43,12 @@ def register(page: Page, client_url: str, account: dict) -> None:
     page.get_by_role("button", name="הרשמה והמשך").click()
 
 
-def login(page: Page, client_url: str, full_name: str, email: str) -> None:
-    """מבצע כניסה דרך הממשק."""
+def login(page: Page, client_url: str, username: str, password: str) -> None:
+    """מבצע כניסה דרך הממשק, בשם משתמש ובסיסמה."""
 
     open_login(page, client_url)
-    page.locator("#full-name").fill(full_name)
-    page.locator("#email").fill(email)
+    page.locator("#username").fill(username)
+    page.locator("#password").fill(password)
     page.get_by_role("button", name="כניסה למערכת").click()
 
 
