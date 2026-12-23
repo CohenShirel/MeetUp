@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 
 import styles from '../styles';
+import EditGroupForm from './EditGroupForm';
 import {
   createGroup,
   fetchGroupDetails,
@@ -9,7 +10,15 @@ import {
 } from '../api';
 
 
-// סיפורי משתמש 97, 100, 102, 105 – ניהול קבוצות
+// מנהלת הקבוצה: ב-Supabase העמודה היא created_by
+function isGroupAdmin(group, user) {
+  const ownerId = group.created_by ?? group.owner_id;
+
+  return ownerId != null && String(ownerId) === String(user.id);
+}
+
+
+// סיפורי משתמש 97, 98, 100, 102, 105 – ניהול קבוצות
 function GroupsSection({ token, user }) {
   const [groups, setGroups] = useState([]);
   const [groupName, setGroupName] = useState('');
@@ -20,6 +29,8 @@ function GroupsSection({ token, user }) {
   const [selectedGroup, setSelectedGroup] = useState(null);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteMessage, setInviteMessage] = useState('');
+  const [isEditing, setIsEditing] = useState(false);
+  const [editMessage, setEditMessage] = useState('');
 
   // US 100 – טעינת הקבוצות של המשתמשת בכניסה
   useEffect(() => {
@@ -82,9 +93,21 @@ function GroupsSection({ token, user }) {
     try {
       const data = await fetchGroupDetails(groupId, token);
       setSelectedGroup(data);
+      setIsEditing(false);
+      setEditMessage('');
     } catch (error) {
       setGroupMessage(error.message || 'טעינת פרטי הקבוצה נכשלה');
     }
+  };
+
+  // US 98 – אחרי השמירה, הפרטים החדשים מוצגים בפרטי הקבוצה וברשימה
+  const handleGroupSaved = (updated) => {
+    setSelectedGroup((current) => ({ ...current, ...updated }));
+    setGroups((current) => current.map((group) => (
+      group.id === updated.id ? { ...group, ...updated } : group
+    )));
+    setIsEditing(false);
+    setEditMessage('פרטי הקבוצה עודכנו');
   };
 
   // US 105 – הזמנת חברה לקבוצה
@@ -142,9 +165,9 @@ function GroupsSection({ token, user }) {
 
           <p style={styles.detailRow}>
             <strong>מנהלת / יוצרת:</strong>{' '}
-            {String(selectedGroup.owner_id) === String(user.id)
+            {isGroupAdmin(selectedGroup, user)
               ? user.email
-              : selectedGroup.owner_id}
+              : (selectedGroup.created_by ?? selectedGroup.owner_id)}
           </p>
 
           <p style={styles.detailRow}>
@@ -157,7 +180,33 @@ function GroupsSection({ token, user }) {
             {selectedGroup.events_count ?? 0}
           </p>
 
-          {String(selectedGroup.owner_id) === String(user.id) && (
+          {editMessage && !isEditing && (
+            <p aria-live="polite" style={styles.message}>{editMessage}</p>
+          )}
+
+          {isGroupAdmin(selectedGroup, user) && !isEditing && (
+            <button
+              type="button"
+              style={{ ...styles.ghostButton, marginTop: '10px' }}
+              onClick={() => {
+                setEditMessage('');
+                setIsEditing(true);
+              }}
+            >
+              עריכת פרטי הקבוצה
+            </button>
+          )}
+
+          {isGroupAdmin(selectedGroup, user) && isEditing && (
+            <EditGroupForm
+              group={selectedGroup}
+              token={token}
+              onSaved={handleGroupSaved}
+              onCancel={() => setIsEditing(false)}
+            />
+          )}
+
+          {isGroupAdmin(selectedGroup, user) && !isEditing && (
             <form
               onSubmit={handleInviteMember}
               style={{
@@ -194,6 +243,8 @@ function GroupsSection({ token, user }) {
             style={{ ...styles.ghostButton, marginTop: '14px' }}
             onClick={() => {
               setSelectedGroup(null);
+              setIsEditing(false);
+              setEditMessage('');
               setInviteEmail('');
               setInviteMessage('');
             }}
@@ -279,7 +330,7 @@ function GroupsSection({ token, user }) {
           ) : (
             <ul style={{ listStyle: 'none', padding: 0, marginTop: '18px' }}>
               {groups.map((group) => {
-                const isOwner = String(group.owner_id) === String(user.id);
+                const isOwner = isGroupAdmin(group, user);
 
                 return (
                   <li
