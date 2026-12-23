@@ -176,6 +176,16 @@ export function fetchGroupDetails(groupId, token) {
 }
 
 
+// US 98 – עדכון פרטי קבוצה (רק למנהלת). נשלחים רק השדות שהשתנו
+export function updateGroup(groupId, changes, token) {
+  return request(`/api/groups/${encodeURIComponent(groupId)}`, {
+    method: 'PATCH',
+    body: changes,
+    token
+  });
+}
+
+
 // US 105 – הזמנת חברה לקבוצה
 export function inviteToGroup(groupId, payload, token) {
   return request(`/api/groups/${encodeURIComponent(groupId)}/invite`, {
