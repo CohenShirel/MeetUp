@@ -152,25 +152,52 @@ grant select, insert, update, delete on public.event_groups      to service_role
 alter table public.users add column if not exists username      text;
 alter table public.users add column if not exists password_hash text;
 
--- השלמת שם משתמש לחשבונות שנוצרו לפני השינוי: החלק שלפני ה-@,
--- ואם הוא כבר תפוס מצורף אליו מזהה המשתמשת.
+-- השלמת שם משתמש לחשבונות שנוצרו לפני השינוי: החלק שלפני ה-@.
+-- שתי כתובות שונות יכולות לחלוק את אותו חלק, ולכן מי שאינה הראשונה
+-- מקבלת סיומת עם המזהה שלה, כדי שהשם יישאר ייחודי.
+with numbered as (
+    select
+        id,
+        split_part(email, '@', 1) as base,
+        row_number() over (
+            partition by lower(split_part(email, '@', 1))
+            order by id
+        ) as position
+    from public.users
+    where username is null
+)
 update public.users u
-set username = split_part(u.email, '@', 1)
-where u.username is null
-  and not exists (
-      select 1
-      from public.users other
-      where other.id <> u.id
-        and lower(other.username) = lower(split_part(u.email, '@', 1))
-  );
+set username = case
+        when n.position = 1 then n.base
+        else n.base || '_' || u.id::text
+    end
+from numbered n
+where u.id = n.id;
 
-update public.users
-set username = split_part(email, '@', 1) || id::text
-where username is null;
+
+-- אם כבר קיימים שמות משתמש כפולים מהרצה קודמת, מי שאינה הראשונה
+-- מקבלת סיומת ייחודית.
+with duplicates as (
+    select
+        id,
+        username,
+        row_number() over (
+            partition by lower(username) order by id
+        ) as position
+    from public.users
+    where username is not null
+)
+update public.users u
+set username = u.username || '_' || u.id::text
+from duplicates d
+where u.id = d.id
+  and d.position > 1;
+
 
 -- שם משתמש אחד לכל חשבון, ללא תלות באותיות גדולות או קטנות
 create unique index if not exists users_username_unique_idx
     on public.users (lower(username));
+
 
 -- הערה: חשבונות שנוצרו לפני השינוי נשארים ללא סיסמה ולכן אינם
 -- יכולים להיכנס. בסביבת הפיתוח יש להירשם מחדש.
