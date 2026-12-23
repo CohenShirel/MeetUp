@@ -6,12 +6,43 @@ import { searchUserByEmail } from '../api';
 
 
 // סיפור משתמש 92 – חיפוש משתמשים לפי כתובת דוא"ל
-function UserSearch({ token }) {
+// סיפור משתמש 93 – שליחת בקשת חברות מתוצאת החיפוש
+function UserSearch({ token, sentRequests = [], onSendRequest }) {
   const [email, setEmail] = useState('');
   const [result, setResult] = useState(null);
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+
+
+  // קריטריון 4: אם כבר נשלחה בקשה למשתמשת הזו, לא מאפשרים לשלוח שוב
+  const existingRequest = result
+    ? sentRequests.find(
+      (request) => String(request.receiver_id) === String(result.id)
+    )
+    : null;
+
+
+  const handleSendRequest = async () => {
+    setIsSending(true);
+    setMessage('');
+    setIsError(false);
+
+    try {
+      await onSendRequest(result.id);
+
+      setMessage('בקשת החברות נשלחה');
+
+    } catch (error) {
+      // קריטריונים 4 ו-5: השרת דוחה בקשה כפולה או בקשה לחברה קיימת
+      setMessage(error.message);
+      setIsError(true);
+
+    } finally {
+      setIsSending(false);
+    }
+  };
 
 
   const handleSearch = async (event) => {
@@ -107,6 +138,25 @@ function UserSearch({ token }) {
               {result.email}
             </p>
           </div>
+
+          {onSendRequest && (
+            <button
+              type="button"
+              disabled={Boolean(existingRequest) || isSending}
+              style={{
+                ...styles.ghostButton,
+                marginRight: 'auto',
+                whiteSpace: 'nowrap',
+                opacity: existingRequest || isSending ? 0.6 : 1,
+                cursor: existingRequest || isSending ? 'default' : 'pointer'
+              }}
+              onClick={handleSendRequest}
+            >
+              {existingRequest
+                ? `בקשה נשלחה · ${existingRequest.status_label}`
+                : isSending ? 'שולח...' : 'שליחת בקשת חברות'}
+            </button>
+          )}
         </div>
       )}
     </section>
