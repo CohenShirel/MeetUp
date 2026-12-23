@@ -8,13 +8,13 @@ import { fetchGroupsIBelongTo } from '../api';
 // מוצגות רק קבוצות שאני חברה בהן. בלי בחירה, האירוע עצמאי (US 113).
 function GroupPicker({ token, selected, onChange }) {
   const [groups, setGroups] = useState(null);
-  const [error, setError] = useState('');
+  const [failed, setFailed] = useState(false);
 
 
   useEffect(() => {
     fetchGroupsIBelongTo(token)
       .then(setGroups)
-      .catch((requestError) => setError(requestError.message));
+      .catch(() => setFailed(true));
   }, [token]);
 
 
@@ -32,9 +32,14 @@ function GroupPicker({ token, selected, onChange }) {
     <div style={styles.groupBox}>
       <span style={styles.label}>שיוך לקבוצות (לא חובה)</span>
 
-      {error && <p style={styles.errorText}>{error}</p>}
+      {/* תקלה בקבוצות לא חוסמת את יצירת האירוע */}
+      {failed && (
+        <p style={styles.errorText}>
+          לא הצלחנו לטעון את הקבוצות שלך. אפשר ליצור את האירוע גם בלי קבוצה.
+        </p>
+      )}
 
-      {!error && groups === null && <p style={styles.muted}>טוענת...</p>}
+      {!failed && groups === null && <p style={styles.muted}>טוענת...</p>}
 
       {groups && groups.length === 0 && (
         <p style={{ ...styles.muted, margin: 0 }}>
