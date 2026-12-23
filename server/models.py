@@ -2,7 +2,7 @@
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, model_validator
 
 
 # לשון הפנייה שנבחרה עבור המשתמשת
@@ -94,6 +94,25 @@ class GroupCreate(BaseModel):
     icon: str = Field(min_length=1, max_length=16)
     color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
     owner_id: Optional[str] = None
+
+
+class GroupUpdate(BaseModel):
+    """US 98 – עדכון פרטי קבוצה. נשלחים רק השדות שמשתנים."""
+
+    name: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    description: Optional[str] = Field(default=None, max_length=500)
+    icon: Optional[str] = Field(default=None, min_length=1, max_length=16)
+    color: Optional[str] = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+
+    @model_validator(mode="after")
+    def at_least_one_field(self):
+        if all(
+            value is None
+            for value in (self.name, self.description, self.icon, self.color)
+        ):
+            raise ValueError("צריך לשלוח לפחות פרט אחד לעדכון")
+
+        return self
 
 
 class GroupInvite(BaseModel):
