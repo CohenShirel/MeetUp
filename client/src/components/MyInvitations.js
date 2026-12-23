@@ -34,7 +34,7 @@ function MyInvitations({ token, onAccepted }) {
       setAcceptingId(null);
 
       // האירוע בוטל או שההזמנה הוסרה בינתיים: ההזמנה כבר לא רלוונטית
-      if (requestError.message === 'האירוע לא נמצא') {
+      if (requestError.status === 404) {
         setInvitations((current) =>
           (current || []).filter((invitation) => invitation.event_id !== eventId)
         );

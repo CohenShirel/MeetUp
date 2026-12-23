@@ -360,25 +360,6 @@ const styles = {
     cursor: 'pointer'
   },
 
-  eventCard: {
-    display: 'block',
-    width: '100%',
-    marginBottom: '12px',
-    padding: '16px 18px',
-    border: '1px solid #e3e5f0',
-    borderRadius: '14px',
-    background: '#fbfbfe',
-    textAlign: 'right',
-    color: '#1f2347',
-    cursor: 'pointer'
-  },
-
-  eventCardTitle: {
-    margin: '0 0 6px',
-    fontSize: '17px',
-    fontWeight: 'bold'
-  },
-
   textarea: {
     width: '100%',
     minHeight: '110px',

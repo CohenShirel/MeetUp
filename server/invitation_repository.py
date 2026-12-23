@@ -102,27 +102,6 @@ def list_by_event(event_id: str) -> list[dict]:
     return result.data or []
 
 
-def list_accepted_event_ids(user_id: str) -> list[str]:
-    """US 126 – מזהי האירועים שהמשתמשת אישרה את ההזמנה אליהם."""
-
-    try:
-        result = (
-            database.get_client()
-            .table("event_invitations")
-            .select("event_id")
-            .eq("user_id", str(user_id))
-            .eq("status", "accepted")
-            .execute()
-        )
-
-    except Exception as error:
-        print(f"Failed to list accepted invitations: {error}")
-
-        raise DatabaseError("list_accepted_event_ids failed") from error
-
-    return [str(row["event_id"]) for row in (result.data or [])]
-
-
 def list_pending_for_user(user_id: str) -> list[dict]:
     """US 125 – ההזמנות של המשתמשת שעוד ממתינות לאישור, מהחדשה לישנה."""
 
