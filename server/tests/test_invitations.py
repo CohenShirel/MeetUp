@@ -93,6 +93,29 @@ def test_us121_ac1_organizer_can_invite_registered_user(
     assert response.json()["status"] == "pending"
 
 
+def test_us121_ac1_organizer_can_invite_from_her_friends_list(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 1: מה שרשימת החברים מחזירה מספיק כדי להזמין חברה לאירוע."""
+
+    request = client.post(
+        "/api/friends/requests",
+        json={"receiver_id": int(_user_id(client, guest_headers))},
+        headers=auth_headers
+    ).json()
+    client.post(
+        f"/api/friends/requests/{request['id']}/accept", headers=guest_headers
+    )
+
+    friend = client.get("/api/friends", headers=auth_headers).json()[0]
+    response = _invite(client, auth_headers, event_id, friend["email"])
+
+    assert response.status_code == 201
+    # המסך מסתיר חברה שכבר הוזמנה לפי השוואת המזהים האלה
+    assert response.json()["user_id"] == friend["id"]
+    assert response.json()["status"] == "pending"
+
+
 def test_us121_ac1_email_is_case_insensitive(
     client, auth_headers, guest_headers, event_id
 ):
