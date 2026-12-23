@@ -1,42 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 
 import styles from '../styles';
 import Avatar from './Avatar';
-import { fetchMyProfile } from '../api';
+import { salutationBadge } from '../texts';
 
 
-// סיפור משתמש 90 – צפייה בפרופיל המשתמש מתוך תפריט המשתמש
-function UserMenu({ token, user, onLogout }) {
+// US 90 / US 191 – תפריט המשתמשת שבראש העמוד
+function UserMenu({ token, user, onLogout, onOpenProfile }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [profile, setProfile] = useState(null);
-  const [error, setError] = useState('');
 
 
-  useEffect(() => {
-    if (!isOpen || profile) {
-      return undefined;
+  const openProfile = () => {
+    setIsOpen(false);
+
+    if (onOpenProfile) {
+      onOpenProfile();
     }
-
-    let isMounted = true;
-
-    // הפרטים נשלפים לפי הטוקן בלבד, ולכן שייכים תמיד למשתמשת המחוברת
-    fetchMyProfile(token)
-      .then((data) => {
-        if (isMounted) {
-          setProfile(data);
-          setError('');
-        }
-      })
-      .catch((requestError) => {
-        if (isMounted) {
-          setError(requestError.message);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [isOpen, profile, token]);
+  };
 
 
   return (
@@ -53,53 +33,37 @@ function UserMenu({ token, user, onLogout }) {
           {user.full_name.split(' ')[0]}
           <br />
           <span style={styles.muted}>
-            {user.salutation === 'male' ? 'גבר' : 'אישה'}
+            {salutationBadge(user.salutation)}
           </span>
         </span>
       </button>
 
       {isOpen && (
         <div style={styles.menu}>
-          {error && <p style={styles.errorText}>{error}</p>}
+          <p style={styles.detailRow}>
+            <strong>{user.full_name}</strong>
+          </p>
 
-          {!error && !profile && (
-            <p style={styles.muted}>טוען את הפרופיל...</p>
-          )}
-
-          {profile && (
-            <>
-              <p style={styles.detailRow}>
-                <strong>{profile.full_name}</strong>{' '}
-                <span style={styles.badge}>
-                  {profile.salutation_badge}
-                </span>
-              </p>
-
-              <p style={{ ...styles.detailRow, ...styles.muted }}>
-                {profile.email}
-              </p>
-
-              <p style={styles.detailRow}>
-                לשון פנייה:{' '}
-                <span style={styles.badge}>
-                  {profile.salutation_label}
-                </span>
-              </p>
-
-              {profile.created_at && (
-                <p style={{ ...styles.detailRow, ...styles.muted }}>
-                  הצטרפת בתאריך{' '}
-                  {new Date(profile.created_at).toLocaleDateString('he-IL')}
-                </p>
-              )}
-            </>
-          )}
+          <p style={{ ...styles.detailRow, ...styles.muted }}>
+            {user.email}
+          </p>
 
           <div style={styles.menuDivider} />
 
+          {/* US 90 קריטריון 1 – כניסה לפרופיל מתוך תפריט המשתמש */}
           <button
             type="button"
-            style={styles.ghostButton}
+            style={{ ...styles.ghostButton, width: '100%' }}
+            onClick={openProfile}
+          >
+            הפרופיל שלי
+          </button>
+
+          <div style={{ height: '8px' }} />
+
+          <button
+            type="button"
+            style={{ ...styles.ghostButton, width: '100%' }}
             onClick={onLogout}
           >
             התנתקות מהמערכת
