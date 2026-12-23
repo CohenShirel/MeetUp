@@ -1,4 +1,4 @@
-"""נתיבי הקבוצות: יצירה, רשימה, פרטים והזמנת חברים.
+"""נתיבי הקבוצות: יצירה, רשימה, פרטים, עדכון פרטים והזמנת חברים.
 
 US 191 – כל נתיב כאן דורש טוקן תקף, וזהות המשתמשת נקבעת לפי הטוקן בלבד.
 המזהים שנשלחים בגוף הבקשה או בכתובת נבדקים מול הטוקן, ואם הם אינם
@@ -6,11 +6,12 @@ US 191 – כל נתיב כאן דורש טוקן תקף, וזהות המשתמ�
 """
 
 from typing import Optional
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
 import database
-from models import GroupCreate, GroupInvite
+from models import GroupCreate, GroupInvite, GroupUpdate
 from security import get_current_user
 
 router = APIRouter(prefix="/api", tags=["groups"])
@@ -149,6 +150,97 @@ def get_group_details(
         raise HTTPException(
             status_code=500,
             detail="טעינת פרטי הקבוצה נכשלה"
+        ) from error
+
+
+def _is_group_admin(supabase, group: dict, user_id: str) -> bool:
+    """US 98 – מנהלת היא מי שיצרה את הקבוצה, או חברה בתפקיד admin."""
+
+    if str(group.get("created_by")) == str(user_id):
+        return True
+
+    membership = (
+        supabase
+        .table("group_members")
+        .select("role")
+        .eq("group_id", str(group["id"]))
+        .eq("user_id", user_id)
+        .limit(1)
+        .execute()
+    )
+
+    return bool(membership.data) and membership.data[0].get("role") == "admin"
+
+
+@router.patch("/groups/{group_id}")
+def update_group(
+    group_id: UUID,
+    changes: GroupUpdate,
+    current_user: dict = Depends(get_current_user)
+):
+    """US 98 – עדכון שם, תיאור, סמל וצבע של קבוצה (רק למנהלת)."""
+
+    updates = changes.model_dump(exclude_none=True)
+
+    if "name" in updates:
+        updates["name"] = updates["name"].strip()
+
+        if not updates["name"]:
+            raise HTTPException(
+                status_code=422,
+                detail="צריך להזין שם לקבוצה"
+            )
+
+    if "description" in updates:
+        updates["description"] = updates["description"].strip()
+
+    try:
+        supabase = database.get_client()
+
+        group_result = (
+            supabase
+            .table("groups")
+            .select("id, created_by")
+            .eq("id", str(group_id))
+            .limit(1)
+            .execute()
+        )
+
+        if not group_result.data:
+            raise HTTPException(status_code=404, detail="הקבוצה לא נמצאה")
+
+        # קריטריונים 7 ו-8: ההרשאה נבדקת מול המשתמשת שבטוקן
+        if not _is_group_admin(
+            supabase,
+            group_result.data[0],
+            str(current_user["id"])
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="רק מנהלת הקבוצה יכולה לערוך את פרטי הקבוצה"
+            )
+
+        result = (
+            supabase
+            .table("groups")
+            .update(updates)
+            .eq("id", str(group_id))
+            .execute()
+        )
+
+        if not result.data:
+            raise HTTPException(status_code=404, detail="הקבוצה לא נמצאה")
+
+        return result.data[0]
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        print(f"Failed to update group: {error}")
+        raise HTTPException(
+            status_code=500,
+            detail="עדכון פרטי הקבוצה נכשל"
         ) from error
 
 
