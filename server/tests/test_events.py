@@ -495,6 +495,24 @@ def test_us115_ac7_group_admin_cannot_edit(
     assert response.status_code == 403
 
 
+def test_us115_ac6_can_edit_active_event_after_its_date(
+    client, auth_headers, fake_database
+):
+    """קריטריון 6: אירוע פעיל ניתן לעריכה גם אחרי שהתאריך שלו עבר."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+    fake_database.tables["events"].rows[0]["scheduled_at"] = (
+        "2020-01-01T18:00:00+00:00"
+    )
+
+    response = client.patch(
+        f"/api/events/{event_id}", json={"name": "סיכום"}, headers=auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "סיכום"
+
+
 def test_us115_ac8_cannot_edit_cancelled_event(
     client, auth_headers, fake_database
 ):
