@@ -4,7 +4,6 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 import event_repository
 import group_repository
-import invitation_repository
 from errors import DatabaseError
 from event_access import (
     database_error,
@@ -88,10 +87,10 @@ def create_event(
         # US 114 קריטריונים 1 ו-3: כל חברה בקבוצה רשאית, גם אם אינה מנהלת.
         # קבוצה שאינני חברה בה (או שלא קיימת) נדחית, והאירוע לא נוצר.
         # אירוע עצמאי (בלי קבוצות) לא צריך לפנות ל-DB של החברויות
-        my_group_ids = {
-            str(row["group_id"])
-            for row in group_repository.list_memberships(current_user["id"])
-        } if group_ids else set()
+        my_group_ids = (
+            group_repository.roles_by_group(current_user["id"])
+            if group_ids else {}
+        )
 
         if any(gid not in my_group_ids for gid in group_ids):
             raise HTTPException(
@@ -123,43 +122,6 @@ def create_event(
         raise database_error() from error
 
     return _to_details(event, current_user, groups)
-
-
-# ---------------------------------------------------------------------------
-# US 113 – האירועים שאני מארגנת
-# US 126 – והאירועים שאישרתי את ההזמנה אליהם
-# ---------------------------------------------------------------------------
-
-@router.get("/mine", response_model=list[EventDetails])
-def list_my_events(current_user: dict = Depends(get_current_user)):
-    """מחזיר את האירועים שהמשתמשת מארגנת או אישרה, מהחדש לישן.
-
-    US 126 קריטריון 7: אירוע שאין לה גישה אליו לא מופיע ברשימה.
-    קריטריון 11 (US 116 קריטריון 6): אירוע מבוטל לא מופיע למוזמנות.
-    """
-
-    try:
-        organized = event_repository.list_by_organizer(current_user["id"])
-        accepted = event_repository.list_by_ids(
-            invitation_repository.list_accepted_event_ids(current_user["id"])
-        )
-
-    except DatabaseError as error:
-        raise database_error() from error
-
-    events = {str(event["id"]): event for event in organized}
-
-    for event in accepted:
-        if event.get("status") != "cancelled":
-            events.setdefault(str(event["id"]), event)
-
-    ordered = sorted(
-        events.values(),
-        key=lambda event: str(event.get("created_at") or ""),
-        reverse=True
-    )
-
-    return [_to_details(event, current_user) for event in ordered]
 
 
 # ---------------------------------------------------------------------------

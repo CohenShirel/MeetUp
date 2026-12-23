@@ -10,7 +10,13 @@ def _register(client, full_name, email):
 
     response = client.post(
         "/api/register",
-        json={"full_name": full_name, "email": email, "salutation": "female"}
+        json={
+            "full_name": full_name,
+            "username": email.split("@")[0],
+            "password": "Password123",
+            "email": email,
+            "salutation": "female"
+        }
     )
 
     assert response.status_code == 201
@@ -124,7 +130,7 @@ def test_us121_ac2_can_invite_user_outside_event_groups(
     me = _user_id(client, auth_headers)
     fake = database.get_client()
     group = fake.table("groups").insert(
-        {"name": "חוג קריאה", "created_by": me}
+        {"name": "חוג קריאה", "owner_id": me}
     ).execute().data[0]
     fake.table("group_members").insert(
         {"group_id": group["id"], "user_id": me, "role": "admin"}
@@ -413,7 +419,7 @@ def test_us126_ac5_group_membership_does_not_grant_access(
     guest = _user_id(client, guest_headers)
     fake = database.get_client()
     group = fake.table("groups").insert(
-        {"name": "חוג קריאה", "created_by": me}
+        {"name": "חוג קריאה", "owner_id": me}
     ).execute().data[0]
     fake.table("group_members").insert(
         {"group_id": group["id"], "user_id": me, "role": "admin"}
@@ -424,7 +430,7 @@ def test_us126_ac5_group_membership_does_not_grant_access(
     event_id = _create_event(client, auth_headers, group_ids=[group["id"]])
 
     view = client.get(f"/api/events/{event_id}", headers=guest_headers)
-    mine = client.get("/api/events/mine", headers=guest_headers)
+    mine = client.get("/api/me/events", headers=guest_headers)
 
     assert view.status_code == 404
     assert mine.json() == []
@@ -455,7 +461,7 @@ def test_us126_ac7_my_events_lists_organized_and_accepted_only(
     )
     _invite(client, auth_headers, pending, "yael@example.com")
 
-    response = client.get("/api/events/mine", headers=guest_headers)
+    response = client.get("/api/me/events", headers=guest_headers)
 
     assert response.status_code == 200
     by_id = {event["id"]: event for event in response.json()}
@@ -503,7 +509,7 @@ def test_us126_ac10_removed_invitee_loses_access_immediately(
     assert client.get(
         f"/api/events/{event_id}", headers=guest_headers
     ).status_code == 404
-    assert client.get("/api/events/mine", headers=guest_headers).json() == []
+    assert client.get("/api/me/events", headers=guest_headers).json() == []
 
 
 def test_us126_ac11_cancelled_event_is_hidden_from_invitees(
@@ -519,7 +525,7 @@ def test_us126_ac11_cancelled_event_is_hidden_from_invitees(
     assert client.get(
         f"/api/events/{event_id}", headers=guest_headers
     ).status_code == 404
-    assert client.get("/api/events/mine", headers=guest_headers).json() == []
+    assert client.get("/api/me/events", headers=guest_headers).json() == []
     assert client.get(
         f"/api/events/{event_id}", headers=auth_headers
     ).status_code == 200
