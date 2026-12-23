@@ -50,7 +50,7 @@ function MyInvitations({ token, onAccepted }) {
 
 
   return (
-    <section style={styles.wideCard}>
+    <section style={{ ...styles.wideCard, marginBottom: '24px' }}>
       <h2 style={styles.sectionTitle}>ההזמנות שלי</h2>
       <p style={{ ...styles.muted, marginTop: 0 }}>
         אחרי האישור האירוע ייפתח בפנייך ויופיע ברשימת האירועים שלך
