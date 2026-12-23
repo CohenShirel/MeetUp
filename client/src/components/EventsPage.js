@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 
 import EventDetails from './EventDetails';
 import EventForm from './EventForm';
-import EventList from './EventList';
+import MyEvents from './MyEvents';
 import { createEvent } from '../api';
 
 
@@ -45,10 +45,10 @@ function EventsPage({ token }) {
   }
 
   return (
-    <EventList
+    <MyEvents
       token={token}
       onCreate={() => setView({ name: 'create' })}
-      onOpen={showEvent}
+      onOpenEvent={showEvent}
     />
   );
 }
