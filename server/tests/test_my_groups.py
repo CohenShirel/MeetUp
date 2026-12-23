@@ -6,7 +6,13 @@ import database
 def _register(client, full_name, email):
     response = client.post(
         "/api/register",
-        json={"full_name": full_name, "email": email, "salutation": "female"}
+        json={
+            "full_name": full_name,
+            "username": email.split("@")[0],
+            "password": "Password123",
+            "email": email,
+            "salutation": "female"
+        }
     )
 
     return {"Authorization": f"Bearer {response.json()['access_token']}"}

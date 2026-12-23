@@ -66,27 +66,6 @@ def find_by_id(event_id: str) -> Optional[dict]:
     return result.data[0]
 
 
-def list_by_organizer(organizer_id: str) -> list[dict]:
-    """מחזיר את האירועים שהמשתמשת מארגנת, מהחדש לישן."""
-
-    try:
-        result = (
-            database.get_client()
-            .table("events")
-            .select(EVENT_COLUMNS)
-            .eq("organizer_id", str(organizer_id))
-            .order("created_at", desc=True)
-            .execute()
-        )
-
-    except Exception as error:
-        print(f"Failed to list events by organizer: {error}")
-
-        raise DatabaseError("list_by_organizer failed") from error
-
-    return result.data or []
-
-
 def link_groups(event_id: str, group_ids: list[str]) -> None:
     """US 114 – שומר את שיוך האירוע לקבוצות שנבחרו."""
 
