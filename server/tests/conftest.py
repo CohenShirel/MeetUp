@@ -49,6 +49,8 @@ def registered_user(client):
         "/api/register",
         json={
             "full_name": "טליה חליוה",
+            "username": "Thaliva",
+            "password": "Password123",
             "email": "Thaliva@acad.jct.ac.il",
             "salutation": "female"
         }

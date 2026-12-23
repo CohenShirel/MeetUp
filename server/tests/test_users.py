@@ -10,6 +10,8 @@ def _register_other_user(client):
         "/api/register",
         json={
             "full_name": "יעל ברק",
+            "username": "yael",
+            "password": "Password123",
             "email": "yael@example.com",
             "salutation": "female"
         }
@@ -176,3 +178,95 @@ def test_search_requires_authentication(client):
     )
 
     assert response.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# US 91 – בחירת לשון פנייה והתאמה אישית
+# ---------------------------------------------------------------------------
+
+def test_salutation_can_be_changed(client, auth_headers):
+    """קריטריון 2: הבחירה נשמרת בפרטי המשתמשת."""
+
+    response = client.patch(
+        "/api/users/me/salutation",
+        json={"salutation": "male"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+
+    body = response.json()
+
+    assert body["salutation"] == "male"
+    assert body["salutation_label"] == "לשון זכר"
+    assert body["salutation_badge"] == "גבר"
+
+
+def test_changed_salutation_is_returned_by_the_profile(client, auth_headers):
+    """קריטריונים 3 ו-4: הטקסטים נגזרים מהבחירה השמורה."""
+
+    client.patch(
+        "/api/users/me/salutation",
+        json={"salutation": "male"},
+        headers=auth_headers
+    )
+
+    profile = client.get("/api/users/me", headers=auth_headers)
+
+    assert profile.status_code == 200
+    assert profile.json()["salutation_label"] == "לשון זכר"
+
+
+def test_salutation_rejects_unknown_value(client, auth_headers):
+    """ערך שאינו אחת משתי האפשרויות נדחה."""
+
+    response = client.patch(
+        "/api/users/me/salutation",
+        json={"salutation": "neutral"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 422
+
+
+def test_salutation_requires_authentication(client):
+    """דרישת אבטחה: אין לשנות לשון פנייה ללא התחברות."""
+
+    response = client.patch(
+        "/api/users/me/salutation",
+        json={"salutation": "male"}
+    )
+
+    assert response.status_code == 401
+
+
+def test_salutation_change_does_not_affect_other_users(
+    client,
+    auth_headers,
+    registered_user
+):
+    """קריטריון 2: השינוי נשמר אצל המשתמשת המחוברת בלבד."""
+
+    other = client.post(
+        "/api/register",
+        json={
+            "full_name": "יעל ברק",
+            "username": "yael2",
+            "password": "Password123",
+            "email": "yael2@example.com",
+            "salutation": "female"
+        }
+    ).json()
+
+    client.patch(
+        "/api/users/me/salutation",
+        json={"salutation": "male"},
+        headers=auth_headers
+    )
+
+    other_profile = client.get(
+        "/api/users/me",
+        headers={"Authorization": f"Bearer {other['access_token']}"}
+    )
+
+    assert other_profile.json()["salutation"] == "female"

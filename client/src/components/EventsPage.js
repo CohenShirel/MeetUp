@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 
 import EventDetails from './EventDetails';
 import EventForm from './EventForm';
-import EventList from './EventList';
+import MyEvents from './MyEvents';
 import MyInvitations from './MyInvitations';
 import { createEvent, fetchEvent, updateEvent } from '../api';
 
@@ -76,10 +76,10 @@ function EventsPage({ token }) {
       {/* US 125 – הזמנות שממתינות לאישור. אחרי האישור עוברים לעמוד האירוע */}
       <MyInvitations token={token} onAccepted={showEvent} />
 
-      <EventList
+      <MyEvents
         token={token}
         onCreate={() => setView({ name: 'create' })}
-        onOpen={showEvent}
+        onOpenEvent={showEvent}
       />
     </>
   );
