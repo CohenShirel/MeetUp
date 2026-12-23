@@ -41,7 +41,7 @@ function useServerList(load) {
 }
 
 
-// US 93 ו-US 94 – מסך החברים: בקשות שהתקבלו, חיפוש, בקשות שנשלחו והחברים
+// US 93, US 94 ו-US 96 – מסך קשרי החברות: בקשות שהתקבלו, החברים, חיפוש ובקשות שנשלחו
 function FriendsScreen({ token }) {
   const received = useServerList(
     useCallback(() => fetchReceivedFriendRequests(token), [token])
@@ -84,6 +84,14 @@ function FriendsScreen({ token }) {
 
       <div style={{ height: '20px' }} />
 
+      <FriendsList
+        friends={friends.items}
+        isLoading={friends.isLoading}
+        error={friends.error}
+      />
+
+      <div style={{ height: '20px' }} />
+
       <UserSearch
         token={token}
         sentRequests={sent.items}
@@ -96,14 +104,6 @@ function FriendsScreen({ token }) {
         requests={sent.items}
         isLoading={sent.isLoading}
         error={sent.error}
-      />
-
-      <div style={{ height: '20px' }} />
-
-      <FriendsList
-        friends={friends.items}
-        isLoading={friends.isLoading}
-        error={friends.error}
       />
     </>
   );
