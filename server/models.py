@@ -9,19 +9,25 @@ from pydantic import BaseModel, EmailStr, Field, StringConstraints
 Salutation = Literal["female", "male"]
 
 
+# שם משתמש: אותיות לטיניות, ספרות, נקודה, קו תחתון ומקף
+USERNAME_PATTERN = r"^[A-Za-z0-9._-]{3,30}$"
+
+
 class RegistrationRequest(BaseModel):
     """US 89 – הנתונים הנדרשים ליצירת חשבון חדש."""
 
     full_name: str = Field(min_length=2, max_length=80)
+    username: str = Field(pattern=USERNAME_PATTERN)
     email: EmailStr
+    password: str = Field(min_length=8, max_length=72)
     salutation: Salutation
 
 
 class LoginRequest(BaseModel):
     """US 88 – הנתונים הנדרשים לכניסה עם חשבון קיים."""
 
-    full_name: str = Field(min_length=2, max_length=80)
-    email: EmailStr
+    username: str = Field(min_length=3, max_length=30)
+    password: str = Field(min_length=8, max_length=72)
 
 
 class UserSummary(BaseModel):
@@ -29,6 +35,7 @@ class UserSummary(BaseModel):
 
     id: str
     full_name: str
+    username: str
     email: EmailStr
     salutation: Salutation
 
@@ -43,11 +50,18 @@ class AuthResponse(BaseModel):
     user: UserSummary
 
 
+class SalutationUpdate(BaseModel):
+    """US 91 – לשון הפנייה שהמשתמשת בוחרת לעצמה."""
+
+    salutation: Salutation
+
+
 class Profile(BaseModel):
     """US 90 – הפרופיל האישי של המשתמשת המחוברת."""
 
     id: str
     full_name: str
+    username: str
     email: EmailStr
     salutation: Salutation
     salutation_label: str
@@ -79,14 +93,34 @@ class GroupCreate(BaseModel):
     description: str = Field(default="", max_length=500)
     icon: str = Field(min_length=1, max_length=16)
     color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
-    owner_id: str
+    owner_id: Optional[str] = None
 
 
 class GroupInvite(BaseModel):
     """US 105 – הנתונים הנדרשים להזמנת חברה לקבוצה."""
 
-    requester_id: str
+    requester_id: Optional[str] = None
     email: EmailStr
+
+
+class MyEvent(BaseModel):
+    """US 132 ו-US 136 – כרטיס אירוע ברשימת האירועים שלי."""
+
+    id: str
+    name: str
+    description: str = ""
+    status: str = "active"
+    is_organizer: bool = False
+    created_at: Optional[str] = None
+
+    # US 136 – פרטי הכרטיס
+    organizer_name: Optional[str] = None
+    invitee_count: int = 0
+    group_names: list[str] = []
+    scheduled_at: Optional[str] = None
+    location: Optional[str] = None
+    poll_status: Optional[str] = None
+    cost: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,242 @@
+"""US 132 – שליפת האירועים של המשתמשת המחוברת.
+
+אירוע נכלל ברשימה בשני מקרים בלבד: המשתמשת מארגנת אותו, או שהיא
+אישרה הזמנה אליו. הזמנה שממתינה לאישור אינה נכללת, ואירוע מבוטל
+מוסתר ממוזמנות אך נשאר אצל המארגנת.
+"""
+
+from typing import Optional
+
+import database
+from errors import DatabaseError
+
+
+# נבחרות כל העמודות, כדי שפרטים שסיפורי משתמש אחרים מוסיפים
+# לטבלה (מועד, מיקום, סקר) יגיעו לכרטיס בלי לשנות את הקוד כאן.
+EVENT_COLUMNS = "*"
+
+
+def _client():
+    return database.get_client()
+
+
+def accepted_event_ids(user_id: str) -> list:
+    """מזהי האירועים שהמשתמשת אישרה אליהם הזמנה."""
+
+    try:
+        result = (
+            _client()
+            .table("event_invitations")
+            .select("event_id")
+            .eq("user_id", user_id)
+            .eq("status", "accepted")
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to load accepted invitations: {error}")
+
+        raise DatabaseError("accepted_event_ids failed") from error
+
+    return [row["event_id"] for row in (result.data or [])]
+
+
+def events_organized_by(user_id: str) -> list:
+    """האירועים שהמשתמשת מארגנת."""
+
+    try:
+        result = (
+            _client()
+            .table("events")
+            .select(EVENT_COLUMNS)
+            .eq("organizer_id", user_id)
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to load organized events: {error}")
+
+        raise DatabaseError("events_organized_by failed") from error
+
+    return result.data or []
+
+
+def event_by_id(event_id: str) -> Optional[dict]:
+    """אירוע בודד לפי מזהה."""
+
+    try:
+        result = (
+            _client()
+            .table("events")
+            .select(EVENT_COLUMNS)
+            .eq("id", event_id)
+            .limit(1)
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to load event: {error}")
+
+        raise DatabaseError("event_by_id failed") from error
+
+    if not result.data:
+        return None
+
+    return result.data[0]
+
+
+def my_events(user_id: str) -> list:
+    """מחזיר את רשימת האירועים של המשתמשת, ממוינת מהחדש לישן."""
+
+    events = {}
+
+    # קריטריון 1: אירועים שאני מארגנת, כולל מבוטלים
+    for event in events_organized_by(user_id):
+        event["is_organizer"] = True
+        events[str(event["id"])] = event
+
+    # קריטריונים 2 ו-3: אירועים שאישרתי אליהם הזמנה
+    for event_id in accepted_event_ids(user_id):
+        key = str(event_id)
+
+        if key in events:
+            continue
+
+        event = event_by_id(event_id)
+
+        # קריטריון 5: אירוע שנמחק או שאינו נגיש אינו מופיע ברשימה
+        if event is None:
+            continue
+
+        # קריטריון 6: אירוע מבוטל מוסתר ממוזמנת, ונשאר אצל המארגנת
+        if event.get("status") == "cancelled":
+            continue
+
+        event["is_organizer"] = False
+        events[key] = event
+
+    ordered = sorted(
+        events.values(),
+        key=lambda event: str(event.get("created_at") or ""),
+        reverse=True
+    )
+
+    return ordered
+
+
+# ---------------------------------------------------------------------------
+# US 136 – הפרטים שמוצגים על כרטיס האירוע
+# ---------------------------------------------------------------------------
+
+def organizer_name(organizer_id: str) -> Optional[str]:
+    """שם המארגנת, להצגה על הכרטיס."""
+
+    try:
+        result = (
+            _client()
+            .table("users")
+            .select("id, full_name")
+            .eq("id", organizer_id)
+            .limit(1)
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to load organizer: {error}")
+
+        raise DatabaseError("organizer_name failed") from error
+
+    if not result.data:
+        return None
+
+    return result.data[0].get("full_name")
+
+
+def invitee_count(event_id: str) -> int:
+    """מספר המוזמנות לאירוע."""
+
+    try:
+        result = (
+            _client()
+            .table("event_invitations")
+            .select("id")
+            .eq("event_id", event_id)
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to count invitees: {error}")
+
+        raise DatabaseError("invitee_count failed") from error
+
+    return len(result.data or [])
+
+
+def event_group_names(event_id: str) -> list:
+    """שמות הקבוצות שהאירוע משויך אליהן."""
+
+    try:
+        links = (
+            _client()
+            .table("event_groups")
+            .select("group_id")
+            .eq("event_id", event_id)
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to load event groups: {error}")
+
+        raise DatabaseError("event_group_names failed") from error
+
+    names = []
+
+    for link in links.data or []:
+        try:
+            group = (
+                _client()
+                .table("groups")
+                .select("id, name")
+                .eq("id", link["group_id"])
+                .limit(1)
+                .execute()
+            )
+
+        except Exception as error:
+            print(f"Failed to load group name: {error}")
+
+            raise DatabaseError("event_group_names failed") from error
+
+        if group.data:
+            names.append(group.data[0].get("name"))
+
+    return [name for name in names if name]
+
+
+def card_details(event: dict) -> dict:
+    """מוסיף לאירוע את הפרטים שמוצגים על הכרטיס.
+
+    שדות שטרם נקבעו (מועד, מיקום, סקר) אינם מוצגים, בהתאם
+    לקריטריון קבלה 8 של סיפור משתמש 136.
+    """
+
+    event_id = str(event["id"])
+
+    details = dict(event)
+    details["organizer_name"] = organizer_name(event["organizer_id"])
+    details["invitee_count"] = invitee_count(event_id)
+    details["group_names"] = event_group_names(event_id)
+
+    # הערכים הבאים נוספים לטבלה בסיפורי המשתמש של הגדרת האירוע,
+    # ולכן הם נקראים כאן בזהירות ומוצגים רק אם כבר נקבעו.
+    details["scheduled_at"] = (
+        str(event["scheduled_at"]) if event.get("scheduled_at") else None
+    )
+    details["location"] = event.get("location") or None
+    details["poll_status"] = event.get("poll_status") or None
+
+    # קריטריון 10: עלות האירוע מוצגת גם כשפעילות התשלומים כבויה
+    cost = event.get("cost")
+    details["cost"] = str(cost) if cost not in (None, "") else None
+
+    return details

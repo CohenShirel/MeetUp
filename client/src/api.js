@@ -4,6 +4,16 @@ const SERVER_URL =
   process.env.REACT_APP_SERVER_URL || 'http://localhost:8000';
 
 
+// US 191 – מי שמטפל בפקיעת ההתחברות. האפליקציה רושמת כאן פונקציה
+// שמחזירה את המשתמשת למסך הכניסה, והיא נקראת מכל בקשה שמוחזרת 401.
+let unauthorizedHandler = null;
+
+
+export function onUnauthorized(handler) {
+  unauthorizedHandler = handler;
+}
+
+
 // שליחת בקשה לשרת והחזרת התשובה, או זריקת שגיאה עם הודעה בעברית
 async function request(path, { method = 'GET', body, token } = {}) {
   const headers = {};
@@ -34,7 +44,17 @@ async function request(path, { method = 'GET', body, token } = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(errorMessage(data));
+    const error = new Error(errorMessage(data));
+
+    // US 191 – קוד הסטטוס נשמר כדי שאפשר יהיה לזהות פקיעת התחברות
+    error.status = response.status;
+
+    // US 191 – בקשה ללא הזדהות תקפה מחזירה את המשתמשת למסך הכניסה
+    if (response.status === 401 && unauthorizedHandler) {
+      unauthorizedHandler(error.message);
+    }
+
+    throw error;
   }
 
   return data;
@@ -73,6 +93,16 @@ export function fetchMyProfile(token) {
 }
 
 
+// US 91 – שמירת לשון הפנייה שנבחרה
+export function updateMySalutation(salutation, token) {
+  return request('/api/users/me/salutation', {
+    method: 'PATCH',
+    body: { salutation },
+    token
+  });
+}
+
+
 // US 92 – חיפוש משתמשים לפי כתובת דוא"ל
 export function searchUserByEmail(email, token) {
   return request(
@@ -80,6 +110,53 @@ export function searchUserByEmail(email, token) {
     { token }
   );
 }
+
+
+// US 93 – שליחת בקשת חברות למשתמשת שנמצאה בחיפוש
+export function sendFriendRequest(receiverId, token) {
+  return request('/api/friends/requests', {
+    method: 'POST',
+    body: { receiver_id: Number(receiverId) },
+    token
+  });
+}
+
+
+// US 93 – בקשות החברות שהמשתמשת המחוברת שלחה
+export function fetchSentFriendRequests(token) {
+  return request('/api/friends/requests/sent', { token });
+}
+
+
+// US 94 – בקשות החברות שהתקבלו וממתינות לתשובה
+export function fetchReceivedFriendRequests(token) {
+  return request('/api/friends/requests/received', { token });
+}
+
+
+// US 94 – אישור בקשת חברות
+export function acceptFriendRequest(requestId, token) {
+  return request(
+    `/api/friends/requests/${encodeURIComponent(requestId)}/accept`,
+    { method: 'POST', token }
+  );
+}
+
+
+// US 94 – דחיית בקשת חברות
+export function rejectFriendRequest(requestId, token) {
+  return request(
+    `/api/friends/requests/${encodeURIComponent(requestId)}/reject`,
+    { method: 'POST', token }
+  );
+}
+
+
+// US 94 – רשימת החברים
+export function fetchFriends(token) {
+  return request('/api/friends', { token });
+}
+
 
 // US 97 – יצירת קבוצה חדשה
 export function createGroup(group, token) {
@@ -106,4 +183,10 @@ export function inviteToGroup(groupId, payload, token) {
     body: payload,
     token
   });
+}
+
+
+// US 132 – האירועים שלי: מארגנת או משתתפת שאישרה הזמנה
+export function fetchMyEvents(token) {
+  return request('/api/me/events', { token });
 }
