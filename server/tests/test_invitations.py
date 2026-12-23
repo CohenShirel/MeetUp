@@ -10,7 +10,13 @@ def _register(client, full_name, email):
 
     response = client.post(
         "/api/register",
-        json={"full_name": full_name, "email": email, "salutation": "female"}
+        json={
+            "full_name": full_name,
+            "username": email.split("@")[0],
+            "password": "Password123",
+            "email": email,
+            "salutation": "female"
+        }
     )
 
     assert response.status_code == 201
@@ -124,7 +130,7 @@ def test_us121_ac2_can_invite_user_outside_event_groups(
     me = _user_id(client, auth_headers)
     fake = database.get_client()
     group = fake.table("groups").insert(
-        {"name": "חוג קריאה", "created_by": me}
+        {"name": "חוג קריאה", "owner_id": me}
     ).execute().data[0]
     fake.table("group_members").insert(
         {"group_id": group["id"], "user_id": me, "role": "admin"}
