@@ -147,9 +147,8 @@ class MyEvent(BaseModel):
     poll_status: Optional[str] = None
     cost: Optional[str] = None
 
-
 # ---------------------------------------------------------------------------
-# אירועים
+# אירועים (US 113, 114, 115, 118, 119, 178, 181)
 # ---------------------------------------------------------------------------
 
 # שם ותיאור: רווחים בקצוות נמחקים, ולכן טקסט של רווחים בלבד נחשב ריק
@@ -159,28 +158,68 @@ EventName = Annotated[
 EventDescription = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
 ]
+EventLocation = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+]
 
 # מצב האירוע: פעיל, או מבוטל (US 116)
 EventStatus = Literal["active", "cancelled"]
+DateMode = Literal["fixed", "poll"]
 
 
 class EventCreateRequest(BaseModel):
-    """US 113 – הנתונים הנדרשים ליצירת אירוע: שם ותיאור חובה.
-
-    US 114 – אפשר לשייך את האירוע לקבוצה אחת או יותר שאני חברה בהן.
-    רשימה ריקה פירושה אירוע עצמאי (US 113).
-    """
+    """US 113–114, 118–119, 178, 181 – יצירת אירוע."""
 
     name: EventName
     description: EventDescription
     group_ids: list[str] = Field(default_factory=list, max_length=20)
 
+    # US 119
+    location: Optional[EventLocation] = None
+    location_tbd: bool = False
+
+    # US 178
+    date_mode: DateMode = "fixed"
+    fixed_datetime: Optional[str] = None
+
+    # US 181
+    poll_deadline: Optional[str] = None
+    date_options: list[str] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def validate_location_and_dates(self):
+        if self.location_tbd:
+            self.location = None
+
+        if self.date_mode == "poll":
+            if len(self.date_options) < 2:
+                raise ValueError("בסקר תאריכים יש להזין לפחות 2 מועדים")
+            if not self.poll_deadline:
+                raise ValueError("בסקר תאריכים חובה לבחור דד-ליין להצבעה")
+
+        return self
+
 
 class EventUpdateRequest(BaseModel):
-    """US 115 – הפרטים הניתנים לעריכה. שדה שלא נשלח נשאר ללא שינוי."""
+    """US 115, 118–119, 178, 181 – עדכון אירוע."""
 
     name: Optional[EventName] = None
     description: Optional[EventDescription] = None
+    location: Optional[EventLocation] = None
+    location_tbd: Optional[bool] = None
+    date_mode: Optional[DateMode] = None
+    fixed_datetime: Optional[str] = None
+    poll_deadline: Optional[str] = None
+    date_options: Optional[list[str]] = None
+
+    @model_validator(mode="after")
+    def validate_update(self):
+        if self.location_tbd is True:
+            self.location = None
+        if self.date_mode == "poll" and self.date_options is not None:
+            if len(self.date_options) < 2:
+                raise ValueError("בסקר תאריכים יש להזין לפחות 2 מועדים")
+        return self
 
 
 class EventGroup(BaseModel):
@@ -191,7 +230,7 @@ class EventGroup(BaseModel):
 
 
 class EventDetails(BaseModel):
-    """US 113 – פרטי אירוע כפי שהם מוחזרים ללקוח."""
+    """פרטי אירוע כפי שהם מוחזרים ללקוח."""
 
     id: str
     name: str
@@ -200,9 +239,14 @@ class EventDetails(BaseModel):
     status: EventStatus
     is_organizer: bool
     groups: list[EventGroup] = Field(default_factory=list)
+    location: Optional[str] = None
+    location_tbd: bool = False
+    date_mode: DateMode = "fixed"
+    fixed_datetime: Optional[str] = None
+    poll_deadline: Optional[str] = None
+    date_options: list[str] = Field(default_factory=list)
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
-
 
 # ---------------------------------------------------------------------------
 # קבוצות שאני חברה בהן (US 114, לבחירת קבוצות באירוע)

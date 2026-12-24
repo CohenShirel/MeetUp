@@ -256,3 +256,24 @@ create unique index if not exists users_username_unique_idx
 
 -- הערה: חשבונות שנוצרו לפני השינוי נשארים ללא סיסמה ולכן אינם
 -- יכולים להיכנס. בסביבת הפיתוח יש להירשם מחדש.
+
+
+-- US 119, US 178: עמודות מיקום וסוג תיאום מועד לטבלת events
+ALTER TABLE events
+  ADD COLUMN IF NOT EXISTS location TEXT,
+  ADD COLUMN IF NOT EXISTS location_tbd BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS date_mode TEXT NOT NULL DEFAULT 'fixed'
+    CHECK (date_mode IN ('fixed', 'poll')),
+  ADD COLUMN IF NOT EXISTS fixed_datetime TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS poll_deadline TIMESTAMPTZ;
+
+-- US 181: טבלת אפשרויות מועד לסקר
+CREATE TABLE IF NOT EXISTS event_date_options (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_id UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  option_datetime TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_event_date_options_event_id
+  ON event_date_options(event_id);
