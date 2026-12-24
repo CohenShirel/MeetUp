@@ -156,7 +156,7 @@ def get_group_details(
 def _is_group_admin(supabase, group: dict, user_id: str) -> bool:
     """US 98 – מנהלת היא מי שיצרה את הקבוצה, או חברה בתפקיד admin."""
 
-    if str(group.get("created_by")) == str(user_id):
+    if str(group.get("owner_id")) == str(user_id):
         return True
 
     membership = (
@@ -200,7 +200,7 @@ def update_group(
         group_result = (
             supabase
             .table("groups")
-            .select("id, created_by")
+            .select("id, owner_id")
             .eq("id", str(group_id))
             .limit(1)
             .execute()

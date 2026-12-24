@@ -10,11 +10,9 @@ import {
 } from '../api';
 
 
-// מנהלת הקבוצה: ב-Supabase העמודה היא created_by
+// מנהלת הקבוצה היא מי שיצרה אותה, לפי העמודה owner_id
 function isGroupAdmin(group, user) {
-  const ownerId = group.created_by ?? group.owner_id;
-
-  return ownerId != null && String(ownerId) === String(user.id);
+  return group.owner_id != null && String(group.owner_id) === String(user.id);
 }
 
 
@@ -167,7 +165,7 @@ function GroupsSection({ token, user }) {
             <strong>מנהלת / יוצרת:</strong>{' '}
             {isGroupAdmin(selectedGroup, user)
               ? user.email
-              : (selectedGroup.created_by ?? selectedGroup.owner_id)}
+              : selectedGroup.owner_id}
           </p>
 
           <p style={styles.detailRow}>
