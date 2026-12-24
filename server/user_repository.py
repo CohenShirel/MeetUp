@@ -7,13 +7,22 @@ from errors import DatabaseError
 
 
 # העמודות שמותר להחזיר מבסיס הנתונים
-USER_COLUMNS = "id, full_name, email, salutation, created_at"
+USER_COLUMNS = "id, full_name, username, email, salutation, created_at"
+CREDENTIAL_COLUMNS = (
+    "id, full_name, username, email, salutation, created_at, password_hash"
+)
 
 
 def normalize_email(email: str) -> str:
     """מנרמל כתובת מייל כדי שההשוואה תהיה אחידה."""
 
     return str(email).strip().lower()
+
+
+def normalize_username(username: str) -> str:
+    """שם המשתמש מושווה ללא תלות באותיות גדולות או קטנות."""
+
+    return str(username).strip().lower()
 
 
 def normalize_name(full_name: str) -> str:
@@ -70,12 +79,44 @@ def find_by_id(user_id: str) -> Optional[dict]:
     return result.data[0]
 
 
-def create_user(full_name: str, email: str, salutation: str) -> dict:
+def find_by_username(username: str) -> Optional[dict]:
+    """מאתר משתמשת לפי שם המשתמש שלה, כולל הסיסמה המוצפנת."""
+
+    try:
+        result = (
+            database.get_client()
+            .table("users")
+            .select(CREDENTIAL_COLUMNS)
+            .eq("username", normalize_username(username))
+            .limit(1)
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to find user by username: {error}")
+
+        raise DatabaseError("find_by_username failed") from error
+
+    if not result.data:
+        return None
+
+    return result.data[0]
+
+
+def create_user(
+    full_name: str,
+    username: str,
+    email: str,
+    password_hash: str,
+    salutation: str
+) -> dict:
     """יוצר חשבון משתמשת חדש ומחזיר את פרטיו."""
 
     new_user = {
         "full_name": " ".join(str(full_name).split()),
+        "username": normalize_username(username),
         "email": normalize_email(email),
+        "password_hash": password_hash,
         "salutation": salutation
     }
 
@@ -96,3 +137,26 @@ def create_user(full_name: str, email: str, salutation: str) -> dict:
         return result.data[0]
 
     return new_user
+
+
+def update_salutation(user_id: str, salutation: str) -> Optional[dict]:
+    """US 91 – שומר את לשון הפנייה שנבחרה ומחזיר את הפרופיל המעודכן."""
+
+    try:
+        result = (
+            database.get_client()
+            .table("users")
+            .update({"salutation": salutation})
+            .eq("id", user_id)
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to update salutation: {error}")
+
+        raise DatabaseError("update_salutation failed") from error
+
+    if not result.data:
+        return None
+
+    return result.data[0]

@@ -63,3 +63,141 @@ end $$;
 -- אבטחה: הגישה לטבלה נעשית אך ורק דרך השרת, באמצעות המפתח הסודי.
 -- הפעלת RLS ללא מדיניות חוסמת גישה ישירה מהדפדפן.
 alter table public.users enable row level security;
+
+-- US 93 / Task 226 – בקשות חברות וקשרי חברות
+-- המזהים הם bigint כי users.id ב-Supabase הוא bigint (לא uuid כמו בבלוק של users למעלה).
+create table if not exists public.friendships (
+    id          uuid        primary key default gen_random_uuid(),
+    sender_id   bigint      not null references public.users(id) on delete cascade,
+    receiver_id bigint      not null references public.users(id) on delete cascade,
+    status      text        not null default 'pending'
+                            check (status in ('pending', 'accepted', 'rejected')),
+    created_at  timestamptz not null default now(),
+    updated_at  timestamptz not null default now(),
+    check (sender_id <> receiver_id)
+);
+
+-- זוג משתמשות מופיע פעם אחת, גם אם סדר השולחת והמקבלת התהפך.
+create unique index if not exists friendships_user_pair_unique_idx
+    on public.friendships (least(sender_id, receiver_id), greatest(sender_id, receiver_id));
+
+-- אבטחה: גם הגישה לטבלה זו נעשית אך ורק דרך השרת.
+alter table public.friendships enable row level security;
+
+-- הרשאה מפורשת לשרת: ב-Supabase טבלאות חדשות אינן נחשפות עוד אוטומטית.
+grant select, insert, update, delete on public.friendships to service_role;
+
+
+-- ============================================================
+-- US 132 / US 136 – אירועים, שיוך לקבוצות והזמנות
+-- הטבלאות נוצרות רק אם אינן קיימות, כדי שאפשר יהיה להריץ את
+-- הקובץ שוב גם אחרי שחברות הצוות יצרו אותן בענפים שלהן.
+-- המזהים של המשתמשות הם bigint, כמו users.id ב-Supabase.
+-- ============================================================
+
+create table if not exists public.events (
+    id            uuid        primary key default gen_random_uuid(),
+    name          text        not null check (char_length(btrim(name)) between 1 and 100),
+    description   text        not null default '',
+    organizer_id  bigint      not null references public.users (id) on delete cascade,
+    status        text        not null default 'active' check (status in ('active', 'cancelled')),
+    created_at    timestamptz not null default now(),
+    updated_at    timestamptz
+);
+
+-- רשימת "האירועים שלי" נשלפת לפי המארגנת
+create index if not exists events_organizer_id_idx
+    on public.events (organizer_id);
+
+
+-- הזמנה אישית לאירוע. רק הזמנה שאושרה מכניסה את האירוע לרשימה שלי.
+create table if not exists public.event_invitations (
+    id            uuid        primary key default gen_random_uuid(),
+    event_id      uuid        not null references public.events (id) on delete cascade,
+    user_id       bigint      not null references public.users (id) on delete cascade,
+    invited_by    bigint      not null references public.users (id) on delete cascade,
+    status        text        not null default 'pending' check (status in ('pending', 'accepted')),
+    created_at    timestamptz not null default now(),
+    responded_at  timestamptz,
+    unique (event_id, user_id)
+);
+
+create index if not exists event_invitations_user_id_idx
+    on public.event_invitations (user_id, status);
+
+
+-- שיוך אירוע לקבוצות. השיוך מוצג בכרטיס האירוע (US 136).
+create table if not exists public.event_groups (
+    event_id  uuid not null references public.events (id) on delete cascade,
+    group_id  uuid not null references public.groups (id) on delete cascade,
+    primary key (event_id, group_id)
+);
+
+
+-- אבטחה: הגישה לטבלאות נעשית אך ורק דרך השרת
+alter table public.events            enable row level security;
+alter table public.event_invitations enable row level security;
+alter table public.event_groups      enable row level security;
+
+grant select, insert, update, delete on public.events            to service_role;
+grant select, insert, update, delete on public.event_invitations to service_role;
+grant select, insert, update, delete on public.event_groups      to service_role;
+
+
+-- ============================================================
+-- התחברות בשם משתמש ובסיסמה
+-- שם המשתמש הוא מזהה הכניסה, והסיסמה נשמרת מוצפנת ב-bcrypt.
+-- ============================================================
+
+alter table public.users add column if not exists username      text;
+alter table public.users add column if not exists password_hash text;
+
+-- השלמת שם משתמש לחשבונות שנוצרו לפני השינוי: החלק שלפני ה-@.
+-- שתי כתובות שונות יכולות לחלוק את אותו חלק, ולכן מי שאינה הראשונה
+-- מקבלת סיומת עם המזהה שלה, כדי שהשם יישאר ייחודי.
+with numbered as (
+    select
+        id,
+        split_part(email, '@', 1) as base,
+        row_number() over (
+            partition by lower(split_part(email, '@', 1))
+            order by id
+        ) as position
+    from public.users
+    where username is null
+)
+update public.users u
+set username = case
+        when n.position = 1 then n.base
+        else n.base || '_' || u.id::text
+    end
+from numbered n
+where u.id = n.id;
+
+
+-- אם כבר קיימים שמות משתמש כפולים מהרצה קודמת, מי שאינה הראשונה
+-- מקבלת סיומת ייחודית.
+with duplicates as (
+    select
+        id,
+        username,
+        row_number() over (
+            partition by lower(username) order by id
+        ) as position
+    from public.users
+    where username is not null
+)
+update public.users u
+set username = u.username || '_' || u.id::text
+from duplicates d
+where u.id = d.id
+  and d.position > 1;
+
+
+-- שם משתמש אחד לכל חשבון, ללא תלות באותיות גדולות או קטנות
+create unique index if not exists users_username_unique_idx
+    on public.users (lower(username));
+
+
+-- הערה: חשבונות שנוצרו לפני השינוי נשארים ללא סיסמה ולכן אינם
+-- יכולים להיכנס. בסביבת הפיתוח יש להירשם מחדש.

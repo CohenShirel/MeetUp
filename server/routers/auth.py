@@ -14,11 +14,12 @@ router = APIRouter(prefix="/api", tags=["authentication"])
 
 
 def _build_summary(user: dict) -> UserSummary:
-    """בונה את פרטי המשתמשת המוחזרים ללקוח."""
+    """בונה את פרטי המשתמשת המוחזרים ללקוח, ללא הסיסמה."""
 
     return UserSummary(
         id=str(user["id"]),
         full_name=user["full_name"],
+        username=user["username"],
         email=user["email"],
         salutation=user.get("salutation", "female")
     )
@@ -55,6 +56,7 @@ def register(details: RegistrationRequest):
     """רושם משתמשת חדשה, ומכניס אותה ישירות למסך הראשי."""
 
     email = user_repository.normalize_email(details.email)
+    username = user_repository.normalize_username(details.username)
 
     try:
         # קריטריון קבלה 4: אין ליצור חשבון נוסף לאותה כתובת דוא"ל
@@ -64,9 +66,18 @@ def register(details: RegistrationRequest):
                 detail="כתובת הדוא\"ל כבר רשומה במערכת"
             )
 
+        # שם המשתמש הוא מזהה הכניסה, ולכן הוא חייב להיות ייחודי
+        if user_repository.find_by_username(username) is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="שם המשתמש כבר תפוס"
+            )
+
         created_user = user_repository.create_user(
             full_name=details.full_name,
+            username=username,
             email=email,
+            password_hash=security.hash_password(details.password),
             salutation=details.salutation
         )
 
@@ -103,12 +114,12 @@ def register(details: RegistrationRequest):
 
 @router.post("/login", response_model=AuthResponse)
 def login(credentials: LoginRequest):
-    """מאמת שם מלא וכתובת דוא\"ל מול חשבון קיים, ומחזיר טוקן גישה."""
+    """מאמת שם משתמש וסיסמה, ומחזיר טוקן גישה."""
 
-    email = user_repository.normalize_email(credentials.email)
+    username = user_repository.normalize_username(credentials.username)
 
     # חסימה זמנית לאחר ניסיונות כניסה כושלים חוזרים
-    seconds_left = security.login_attempts.seconds_left_until_unblock(email)
+    seconds_left = security.login_attempts.seconds_left_until_unblock(username)
 
     if seconds_left > 0:
         raise HTTPException(
@@ -121,7 +132,7 @@ def login(credentials: LoginRequest):
         )
 
     try:
-        user = user_repository.find_by_email(email)
+        user = user_repository.find_by_username(username)
 
     except DatabaseError as error:
         raise HTTPException(
@@ -129,23 +140,22 @@ def login(credentials: LoginRequest):
             detail="Database operation failed"
         ) from error
 
-    # קריטריון קבלה 2: שני הפרטים יחד צריכים להתאים לחשבון קיים.
-    # ההודעה זהה לחשבון שאינו קיים ולשם שגוי, כדי לא לחשוף
-    # אילו כתובות דוא"ל רשומות במערכת.
-    details_match = user is not None and (
-        user_repository.normalize_name(user["full_name"])
-        == user_repository.normalize_name(credentials.full_name)
+    # ההודעה זהה לשם משתמש שאינו קיים ולסיסמה שגויה, כדי לא לחשוף
+    # אילו שמות משתמש רשומים במערכת.
+    password_matches = user is not None and security.verify_password(
+        credentials.password,
+        user.get("password_hash")
     )
 
-    if not details_match:
-        security.login_attempts.register_failure(email)
+    if not password_matches:
+        security.login_attempts.register_failure(username)
 
         raise HTTPException(
             status_code=401,
-            detail="שם המשתמש או כתובת הדוא\"ל אינם תואמים לחשבון קיים"
+            detail="שם המשתמש או הסיסמה שגויים"
         )
 
-    security.login_attempts.reset(email)
+    security.login_attempts.reset(username)
 
     return _build_auth_response(
         user,

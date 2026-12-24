@@ -23,8 +23,8 @@ def test_search_finds_existing_user(
     login(
         page,
         client_url,
-        existing_account["full_name"],
-        existing_account["email"]
+        existing_account["username"],
+        existing_account["password"]
     )
 
     expect_main_screen(page)
@@ -44,8 +44,8 @@ def test_search_shows_message_when_not_found(
     login(
         page,
         client_url,
-        existing_account["full_name"],
-        existing_account["email"]
+        existing_account["username"],
+        existing_account["password"]
     )
 
     expect_main_screen(page)
@@ -64,8 +64,8 @@ def test_search_rejects_own_account(
     login(
         page,
         client_url,
-        existing_account["full_name"],
-        existing_account["email"]
+        existing_account["username"],
+        existing_account["password"]
     )
 
     expect_main_screen(page)

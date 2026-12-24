@@ -16,8 +16,8 @@ def test_profile_menu_shows_name_and_email(
     login(
         page,
         client_url,
-        existing_account["full_name"],
-        existing_account["email"]
+        existing_account["username"],
+        existing_account["password"]
     )
 
     expect_main_screen(page)
@@ -37,8 +37,8 @@ def test_profile_menu_shows_salutation(
     login(
         page,
         client_url,
-        existing_account["full_name"],
-        existing_account["email"]
+        existing_account["username"],
+        existing_account["password"]
     )
 
     expect_main_screen(page)

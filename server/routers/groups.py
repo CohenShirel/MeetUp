@@ -1,15 +1,44 @@
-"""נתיבי הקבוצות: יצירה, רשימה, פרטים והזמנת חברים."""
+"""נתיבי הקבוצות: יצירה, רשימה, פרטים, עדכון פרטים והזמנת חברים.
 
-from fastapi import APIRouter, HTTPException, status
+US 191 – כל נתיב כאן דורש טוקן תקף, וזהות המשתמשת נקבעת לפי הטוקן בלבד.
+המזהים שנשלחים בגוף הבקשה או בכתובת נבדקים מול הטוקן, ואם הם אינם
+תואמים הבקשה נדחית. כך לא ניתן לפעול בשם משתמשת אחרת.
+"""
+
+from typing import Optional
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
 
 import database
-from models import GroupCreate, GroupInvite
+from models import GroupCreate, GroupInvite, GroupUpdate
+from security import get_current_user
 
 router = APIRouter(prefix="/api", tags=["groups"])
 
 
+def _reject_other_identity(
+    claimed_id: Optional[str],
+    current_user: dict,
+    message: str
+) -> None:
+    """דוחה בקשה שמנסה לפעול בשם משתמשת אחרת."""
+
+    if claimed_id is None:
+        return
+
+    if str(claimed_id) != str(current_user["id"]):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=message
+        )
+
+
 @router.post("/groups", status_code=status.HTTP_201_CREATED)
-def create_group(group: GroupCreate):
+def create_group(
+    group: GroupCreate,
+    current_user: dict = Depends(get_current_user)
+):
     """US 97 – יצירת קבוצה חדשה."""
     clean_name = group.name.strip()
 
@@ -19,12 +48,19 @@ def create_group(group: GroupCreate):
             detail="צריך להזין שם לקבוצה"
         )
 
+    _reject_other_identity(
+        group.owner_id,
+        current_user,
+        "לא ניתן ליצור קבוצה בשם משתמשת אחרת"
+    )
+
     group_data = {
         "name": clean_name,
         "description": group.description.strip(),
         "icon": group.icon,
         "color": group.color,
-        "owner_id": group.owner_id,
+        # הבעלות נקבעת לפי הטוקן ולא לפי גוף הבקשה
+        "owner_id": str(current_user["id"]),
     }
 
     try:
@@ -51,15 +87,25 @@ def create_group(group: GroupCreate):
 
 
 @router.get("/users/{user_id}/groups")
-def get_user_groups(user_id: str):
-    """US 100 – צפייה ברשימת הקבוצות של המשתמשת."""
+def get_user_groups(
+    user_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """US 100 – צפייה ברשימת הקבוצות של המשתמשת המחוברת."""
+
+    _reject_other_identity(
+        user_id,
+        current_user,
+        "אין הרשאה לצפות בקבוצות של משתמשת אחרת"
+    )
+
     try:
         supabase = database.get_client()
         result = (
             supabase
             .table("groups")
             .select("*")
-            .eq("owner_id", user_id)
+            .eq("owner_id", str(current_user["id"]))
             .execute()
         )
         return result.data or []
@@ -72,7 +118,10 @@ def get_user_groups(user_id: str):
 
 
 @router.get("/groups/{group_id}")
-def get_group_details(group_id: str):
+def get_group_details(
+    group_id: str,
+    current_user: dict = Depends(get_current_user)
+):
     """US 102 – צפייה בפרטי קבוצה."""
     try:
         supabase = database.get_client()
@@ -104,10 +153,111 @@ def get_group_details(group_id: str):
         ) from error
 
 
+def _is_group_admin(supabase, group: dict, user_id: str) -> bool:
+    """US 98 – מנהלת היא מי שיצרה את הקבוצה, או חברה בתפקיד admin."""
+
+    if str(group.get("created_by")) == str(user_id):
+        return True
+
+    membership = (
+        supabase
+        .table("group_members")
+        .select("role")
+        .eq("group_id", str(group["id"]))
+        .eq("user_id", user_id)
+        .limit(1)
+        .execute()
+    )
+
+    return bool(membership.data) and membership.data[0].get("role") == "admin"
+
+
+@router.patch("/groups/{group_id}")
+def update_group(
+    group_id: UUID,
+    changes: GroupUpdate,
+    current_user: dict = Depends(get_current_user)
+):
+    """US 98 – עדכון שם, תיאור, סמל וצבע של קבוצה (רק למנהלת)."""
+
+    updates = changes.model_dump(exclude_none=True)
+
+    if "name" in updates:
+        updates["name"] = updates["name"].strip()
+
+        if not updates["name"]:
+            raise HTTPException(
+                status_code=422,
+                detail="צריך להזין שם לקבוצה"
+            )
+
+    if "description" in updates:
+        updates["description"] = updates["description"].strip()
+
+    try:
+        supabase = database.get_client()
+
+        group_result = (
+            supabase
+            .table("groups")
+            .select("id, created_by")
+            .eq("id", str(group_id))
+            .limit(1)
+            .execute()
+        )
+
+        if not group_result.data:
+            raise HTTPException(status_code=404, detail="הקבוצה לא נמצאה")
+
+        # קריטריונים 7 ו-8: ההרשאה נבדקת מול המשתמשת שבטוקן
+        if not _is_group_admin(
+            supabase,
+            group_result.data[0],
+            str(current_user["id"])
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="רק מנהלת הקבוצה יכולה לערוך את פרטי הקבוצה"
+            )
+
+        result = (
+            supabase
+            .table("groups")
+            .update(updates)
+            .eq("id", str(group_id))
+            .execute()
+        )
+
+        if not result.data:
+            raise HTTPException(status_code=404, detail="הקבוצה לא נמצאה")
+
+        return result.data[0]
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        print(f"Failed to update group: {error}")
+        raise HTTPException(
+            status_code=500,
+            detail="עדכון פרטי הקבוצה נכשל"
+        ) from error
+
+
 @router.post("/groups/{group_id}/invite", status_code=status.HTTP_201_CREATED)
-def invite_to_group(group_id: str, invite: GroupInvite):
+def invite_to_group(
+    group_id: str,
+    invite: GroupInvite,
+    current_user: dict = Depends(get_current_user)
+):
     """US 105 – הזמנת חברה רשומה לקבוצה (רק למנהלת)."""
     invite_email = str(invite.email).strip().lower()
+
+    _reject_other_identity(
+        invite.requester_id,
+        current_user,
+        "לא ניתן להזמין בשם משתמשת אחרת"
+    )
 
     try:
         supabase = database.get_client()
@@ -125,7 +275,8 @@ def invite_to_group(group_id: str, invite: GroupInvite):
 
         group = group_result.data[0]
 
-        if str(group["owner_id"]) != str(invite.requester_id):
+        # המזמינה היא זו שבטוקן, ולכן ההרשאה נבדקת מולו
+        if str(group["owner_id"]) != str(current_user["id"]):
             raise HTTPException(
                 status_code=403,
                 detail="רק מנהלת הקבוצה יכולה להזמין חברות"
