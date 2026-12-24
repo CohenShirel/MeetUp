@@ -165,10 +165,29 @@ EventStatus = Literal["active", "cancelled"]
 
 
 class EventCreateRequest(BaseModel):
-    """US 113 – הנתונים הנדרשים ליצירת אירוע: שם ותיאור חובה."""
+    """US 113 – הנתונים הנדרשים ליצירת אירוע: שם ותיאור חובה.
+
+    US 114 – אפשר לשייך את האירוע לקבוצה אחת או יותר שאני חברה בהן.
+    רשימה ריקה פירושה אירוע עצמאי (US 113).
+    """
 
     name: EventName
     description: EventDescription
+    group_ids: list[str] = Field(default_factory=list, max_length=20)
+
+
+class EventUpdateRequest(BaseModel):
+    """US 115 – הפרטים הניתנים לעריכה. שדה שלא נשלח נשאר ללא שינוי."""
+
+    name: Optional[EventName] = None
+    description: Optional[EventDescription] = None
+
+
+class EventGroup(BaseModel):
+    """US 114 – קבוצה שהאירוע משויך אליה."""
+
+    id: str
+    name: str
 
 
 class EventDetails(BaseModel):
@@ -180,5 +199,61 @@ class EventDetails(BaseModel):
     organizer_id: str
     status: EventStatus
     is_organizer: bool
+    groups: list[EventGroup] = Field(default_factory=list)
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# קבוצות שאני חברה בהן (US 114, לבחירת קבוצות באירוע)
+# ---------------------------------------------------------------------------
+
+class GroupSummary(BaseModel):
+    """קבוצה שהמשתמשת חברה בה, ותפקידה בה."""
+
+    id: str
+    name: str
+    role: Literal["admin", "member"]
+
+
+# ---------------------------------------------------------------------------
+# הזמנות לאירוע (US 121, 125)
+# ---------------------------------------------------------------------------
+
+# מצב הזמנה: ממתינה לאישור, או אושרה (US 125)
+InvitationStatus = Literal["pending", "accepted"]
+
+
+class InvitationCreateRequest(BaseModel):
+    """US 121 – הזמנת משתמשת רשומה לפי כתובת המייל שלה."""
+
+    email: EmailStr
+
+
+class Invitee(BaseModel):
+    """US 121 – מוזמנת לאירוע, כפי שהמארגנת רואה אותה ברשימת המוזמנים."""
+
+    user_id: str
+    full_name: str
+    email: str
+    status: InvitationStatus
+    invited_at: Optional[str] = None
+
+
+class PendingInvitation(BaseModel):
+    """US 125 – הזמנה שממתינה לאישור שלי.
+
+    רק שם האירוע ושם המארגנת: פרטי האירוע נפתחים רק אחרי האישור (קריטריון 6).
+    """
+
+    event_id: str
+    event_name: str
+    organizer_name: str
+    invited_at: Optional[str] = None
+
+
+class InvitationAccepted(BaseModel):
+    """US 125 – תשובה לאישור הזמנה."""
+
+    event_id: str
+    status: InvitationStatus

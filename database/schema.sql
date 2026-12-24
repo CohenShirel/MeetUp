@@ -89,6 +89,61 @@ grant select, insert, update, delete on public.friendships to service_role;
 
 
 -- ============================================================
+-- Task 216 / US 114: groups, group_members – הקבוצות שאירוע משויך אליהן
+-- הבלוק נמצא לפני בלוק האירועים, כי event_groups מצביעה על groups.
+-- ============================================================
+
+create table if not exists public.groups (
+    id          uuid        primary key default gen_random_uuid(),
+    name        text        not null check (char_length(btrim(name)) between 1 and 100),
+    owner_id    bigint      not null references public.users (id) on delete cascade,
+    created_at  timestamptz not null default now()
+);
+
+-- בגרסה הראשונה של הטבלה העמודה נקראה created_by. הקוד של הקבוצות
+-- (routers/groups.py) שומר owner_id, ולכן מיישרים טבלה קיימת לשם הזה.
+do $$
+begin
+    if exists (
+        select 1 from information_schema.columns
+        where table_schema = 'public' and table_name = 'groups' and column_name = 'created_by'
+    ) and not exists (
+        select 1 from information_schema.columns
+        where table_schema = 'public' and table_name = 'groups' and column_name = 'owner_id'
+    ) then
+        alter table public.groups rename column created_by to owner_id;
+    end if;
+end $$;
+
+-- עמודות התצוגה של הקבוצה (US 97)
+alter table public.groups add column if not exists description text not null default '';
+alter table public.groups add column if not exists icon        text not null default '👥';
+alter table public.groups add column if not exists color       text not null default '#4f46e5';
+
+-- חברות בקבוצה. בעלת הקבוצה מזוהה לפי groups.owner_id, גם בלי שורה כאן.
+create table if not exists public.group_members (
+    group_id   uuid        not null references public.groups (id) on delete cascade,
+    user_id    bigint      not null references public.users (id) on delete cascade,
+    role       text        not null default 'member' check (role in ('admin', 'member')),
+    joined_at  timestamptz not null default now(),
+    primary key (group_id, user_id)
+);
+
+-- ההזמנה לקבוצה (US 105) קוראת את העמודה id, שלא הייתה בגרסה הראשונה של הטבלה
+alter table public.group_members add column if not exists id uuid not null default gen_random_uuid();
+
+create index if not exists group_members_user_id_idx
+    on public.group_members (user_id);
+
+alter table public.groups        enable row level security;
+alter table public.group_members enable row level security;
+
+-- הרשאות לשרת בלבד
+grant select, insert, update, delete on public.groups        to service_role;
+grant select, insert, update, delete on public.group_members to service_role;
+
+
+-- ============================================================
 -- US 132 / US 136 – אירועים, שיוך לקבוצות והזמנות
 -- הטבלאות נוצרות רק אם אינן קיימות, כדי שאפשר יהיה להריץ את
 -- הקובץ שוב גם אחרי שחברות הצוות יצרו אותן בענפים שלהן.

@@ -1,15 +1,25 @@
 import React, { useState } from 'react';
 
 import styles from '../styles';
+import GroupPicker from './GroupPicker';
 
 
 // US 113 – טופס אירוע: שם ותיאור חובה.
-// אותו טופס משמש ליצירה, ובהמשך גם לעריכה (US 115) עם ערכים התחלתיים.
-function EventForm({ title, submitLabel, initialValues, onSubmit, onBack }) {
+// US 114 – כשמועבר groupsToken (ביצירה), מוצגת גם בחירת קבוצות.
+// אותו טופס משמש ליצירה, וגם לעריכה (US 115) עם ערכים התחלתיים.
+function EventForm({
+  title,
+  submitLabel,
+  initialValues,
+  onSubmit,
+  onBack,
+  groupsToken
+}) {
   const [name, setName] = useState(initialValues?.name || '');
   const [description, setDescription] = useState(
     initialValues?.description || ''
   );
+  const [groupIds, setGroupIds] = useState([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -27,7 +37,13 @@ function EventForm({ title, submitLabel, initialValues, onSubmit, onBack }) {
     setSaving(true);
 
     try {
-      await onSubmit({ name: name.trim(), description: description.trim() });
+      const details = { name: name.trim(), description: description.trim() };
+
+      if (groupsToken) {
+        details.group_ids = groupIds;
+      }
+
+      await onSubmit(details);
 
     } catch (requestError) {
       setError(requestError.message);
@@ -61,6 +77,14 @@ function EventForm({ title, submitLabel, initialValues, onSubmit, onBack }) {
           maxLength={2000}
           placeholder="מה מתוכנן, מה להביא..."
         />
+
+        {groupsToken && (
+          <GroupPicker
+            token={groupsToken}
+            selected={groupIds}
+            onChange={setGroupIds}
+          />
+        )}
 
         <button style={styles.primaryButton} type="submit" disabled={saving}>
           {saving ? 'שומרת...' : submitLabel}

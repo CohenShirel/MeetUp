@@ -20,6 +20,7 @@ class FakeQuery:
         self._filters = []
         self._limit = None
         self._order = None
+        self._in_filters = []
         self._update_values = update_values
 
     def select(self, columns="*"):
@@ -28,6 +29,11 @@ class FakeQuery:
 
     def eq(self, column, value):
         self._filters.append((column, value))
+        return self
+
+    def in_(self, column, values):
+        allowed = {str(value) for value in values}
+        self._in_filters.append((column, allowed))
         return self
 
     def order(self, column, desc=False):
@@ -54,6 +60,10 @@ class FakeQuery:
                 str(row.get(column)) == str(value)
                 for column, value in self._filters
             )
+            and all(
+                str(row.get(column)) in allowed
+                for column, allowed in self._in_filters
+            )
         ]
 
         if self._order is not None:
@@ -77,6 +87,21 @@ class FakeQuery:
         return FakeResponse([self._project(row) for row in matches])
 
 
+class FakeDelete(FakeQuery):
+    """מחיקת שורות שעומדות בתנאי, כמו delete().eq(...) ב-Supabase.
+
+    שימו לב: אין כאן on delete cascade כמו ב-Postgres.
+    """
+
+    def execute(self):
+        response = super().execute()
+        ids = {row["id"] for row in response.data}
+
+        self._rows[:] = [row for row in self._rows if row.get("id") not in ids]
+
+        return response
+
+
 class FakeTable:
     """טבלה המחזיקה את השורות בזיכרון."""
 
@@ -90,21 +115,30 @@ class FakeTable:
     def update(self, values):
         return FakeQuery(self.rows, update_values=values)
 
+    def delete(self):
+        return FakeDelete(self.rows).select("*")
+
     def insert(self, values):
-        row = dict(values)
+        # כמו ב-Supabase: אפשר להוסיף שורה אחת או רשימת שורות
+        batch = values if isinstance(values, list) else [values]
+        inserted = []
 
-        row.setdefault(
-            "id",
-            len(self.rows) + 1 if self._numeric_ids else str(uuid.uuid4())
-        )
-        row.setdefault(
-            "created_at",
-            datetime.now(timezone.utc).isoformat()
-        )
+        for value in batch:
+            row = dict(value)
 
-        self.rows.append(row)
+            row.setdefault(
+                "id",
+                len(self.rows) + 1 if self._numeric_ids else str(uuid.uuid4())
+            )
+            row.setdefault(
+                "created_at",
+                datetime.now(timezone.utc).isoformat()
+            )
 
-        return FakeQuery([row]).select("*")
+            self.rows.append(row)
+            inserted.append(row)
+
+        return FakeQuery(inserted).select("*")
 
 
 class FakeSupabaseClient:
