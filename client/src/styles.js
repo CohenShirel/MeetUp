@@ -328,6 +328,78 @@ const styles = {
     fontWeight: 'bold',
     marginRight: '6px',
     textDecoration: 'underline'
+  },
+
+  // אירועים (US 113–117)
+  sectionHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '12px',
+    marginBottom: '18px'
+  },
+
+  smallPrimaryButton: {
+    padding: '10px 18px',
+    border: 'none',
+    borderRadius: '10px',
+    background: GRADIENT,
+    color: '#ffffff',
+    fontSize: '14px',
+    fontWeight: 'bold',
+    cursor: 'pointer'
+  },
+
+  dangerButton: {
+    padding: '9px 16px',
+    border: '1px solid #fecdca',
+    borderRadius: '10px',
+    background: '#fef3f2',
+    color: '#b42318',
+    fontSize: '14px',
+    cursor: 'pointer'
+  },
+
+  textarea: {
+    width: '100%',
+    minHeight: '110px',
+    padding: '13px 15px',
+    marginBottom: '18px',
+    border: '1px solid #e3e5f0',
+    borderRadius: '12px',
+    background: '#fbfbfe',
+    fontSize: '15px',
+    fontFamily: 'inherit',
+    boxSizing: 'border-box',
+    textAlign: 'right',
+    resize: 'vertical'
+  },
+
+  buttonRow: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '10px',
+    marginTop: '22px'
+  },
+
+  cancelledBadge: {
+    display: 'inline-block',
+    padding: '2px 9px',
+    borderRadius: '999px',
+    background: '#fef3f2',
+    color: '#b42318',
+    fontSize: '12px',
+    fontWeight: 'bold'
+  },
+
+  eventDescription: {
+    margin: '0 0 18px',
+    whiteSpace: 'pre-wrap',
+    lineHeight: 1.6
+  },
+
+  pageSpacer: {
+    height: '24px'
   }
 };
 

@@ -19,6 +19,7 @@ class FakeQuery:
         self._columns = None
         self._filters = []
         self._limit = None
+        self._order = None
         self._update_values = update_values
 
     def select(self, columns="*"):
@@ -27,6 +28,10 @@ class FakeQuery:
 
     def eq(self, column, value):
         self._filters.append((column, value))
+        return self
+
+    def order(self, column, desc=False):
+        self._order = (column, desc)
         return self
 
     def limit(self, count):
@@ -50,6 +55,14 @@ class FakeQuery:
                 for column, value in self._filters
             )
         ]
+
+        if self._order is not None:
+            column, desc = self._order
+            matches = sorted(
+                matches,
+                key=lambda row: str(row.get(column) or ""),
+                reverse=desc
+            )
 
         if self._limit is not None:
             matches = matches[:self._limit]
