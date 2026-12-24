@@ -7,20 +7,45 @@ import database
 from errors import DatabaseError
 
 
-# העמודות שמותר להחזיר מבסיס הנתונים
 EVENT_COLUMNS = (
-    "id, name, description, organizer_id, status, created_at, updated_at"
+    "id, name, description, organizer_id, status, "
+    "location, location_tbd, date_mode, fixed_datetime, poll_deadline, "
+    "created_at, updated_at"
 )
 
+ALLOWED_EVENT_UPDATE_FIELDS = {
+    "name",
+    "description",
+    "location",
+    "location_tbd",
+    "date_mode",
+    "fixed_datetime",
+    "poll_deadline",
+}
 
-def create_event(name: str, description: str, organizer_id: str) -> dict:
+
+def create_event(
+    name: str,
+    description: str,
+    organizer_id: str,
+    location: Optional[str] = None,
+    location_tbd: bool = False,
+    date_mode: str = "fixed",
+    fixed_datetime: Optional[str] = None,
+    poll_deadline: Optional[str] = None,
+) -> dict:
     """יוצר אירוע חדש שהמשתמשת שיצרה אותו היא המארגנת שלו."""
 
     new_event = {
         "name": name,
         "description": description,
         "organizer_id": str(organizer_id),
-        "status": "active"
+        "status": "active",
+        "location": None if location_tbd else location,
+        "location_tbd": location_tbd,
+        "date_mode": date_mode,
+        "fixed_datetime": fixed_datetime,
+        "poll_deadline": poll_deadline,
     }
 
     try:
@@ -30,13 +55,10 @@ def create_event(name: str, description: str, organizer_id: str) -> dict:
             .insert(new_event)
             .execute()
         )
-
     except Exception as error:
         print(f"Failed to create event: {error}")
-
         raise DatabaseError("create_event failed") from error
 
-    # בלי השורה שנשמרה אין לנו id, ואי אפשר להחזיר אירוע תקין
     if not result.data:
         raise DatabaseError("create_event returned no row")
 
@@ -55,16 +77,11 @@ def find_by_id(event_id: str) -> Optional[dict]:
             .limit(1)
             .execute()
         )
-
     except Exception as error:
         print(f"Failed to find event by id: {error}")
-
         raise DatabaseError("find_by_id failed") from error
 
-    if not result.data:
-        return None
-
-    return result.data[0]
+    return result.data[0] if result.data else None
 
 
 def link_groups(event_id: str, group_ids: list[str]) -> None:
@@ -80,10 +97,8 @@ def link_groups(event_id: str, group_ids: list[str]) -> None:
 
     try:
         database.get_client().table("event_groups").insert(links).execute()
-
     except Exception as error:
         print(f"Failed to link event to groups: {error}")
-
         raise DatabaseError("link_groups failed") from error
 
 
@@ -98,20 +113,54 @@ def list_group_ids(event_id: str) -> list[str]:
             .eq("event_id", str(event_id))
             .execute()
         )
-
     except Exception as error:
         print(f"Failed to list event groups: {error}")
-
         raise DatabaseError("list_group_ids failed") from error
 
     return [str(row["group_id"]) for row in (result.data or [])]
 
 
-def delete_event(event_id: str) -> None:
-    """מוחק את האירוע. השיוך לקבוצות נמחק איתו (on delete cascade).
+def replace_date_options(event_id: str, options: list[str]) -> None:
+    """US 181 – מחליף את אפשרויות המועד לסקר של האירוע."""
 
-    US 114: משמש לניקוי אירוע שהשיוך שלו לקבוצות נכשל. US 117 ישתמש בו למחיקה.
-    """
+    try:
+        client = database.get_client()
+        client.table("event_date_options").delete().eq(
+            "event_id", str(event_id)
+        ).execute()
+
+        if options:
+            rows = [
+                {"event_id": str(event_id), "option_datetime": opt}
+                for opt in options
+            ]
+            client.table("event_date_options").insert(rows).execute()
+    except Exception as error:
+        print(f"Failed to replace date options: {error}")
+        raise DatabaseError("replace_date_options failed") from error
+
+
+def list_date_options(event_id: str) -> list[str]:
+    """US 181 – מחזיר את אפשרויות המועד לסקר."""
+
+    try:
+        result = (
+            database.get_client()
+            .table("event_date_options")
+            .select("option_datetime")
+            .eq("event_id", str(event_id))
+            .order("option_datetime")
+            .execute()
+        )
+    except Exception as error:
+        print(f"Failed to list date options: {error}")
+        raise DatabaseError("list_date_options failed") from error
+
+    return [str(row["option_datetime"]) for row in (result.data or [])]
+
+
+def delete_event(event_id: str) -> None:
+    """מוחק את האירוע."""
 
     try:
         (
@@ -121,17 +170,23 @@ def delete_event(event_id: str) -> None:
             .eq("id", str(event_id))
             .execute()
         )
-
     except Exception as error:
         print(f"Failed to delete event: {error}")
-
         raise DatabaseError("delete_event failed") from error
 
 
 def update_event(event_id: str, changes: dict) -> Optional[dict]:
-    """US 115 – מעדכן את פרטי האירוע ומחזיר את האירוע המעודכן."""
+    """US 115 / US 118 / US 119 / US 178 – מעדכן שדות מותרים באירוע פעיל."""
 
-    values = dict(changes)
+    safe_changes = {
+        key: value
+        for key, value in changes.items()
+        if key in ALLOWED_EVENT_UPDATE_FIELDS
+    }
+    if not safe_changes:
+        return None
+
+    values = dict(safe_changes)
     values["updated_at"] = datetime.now(timezone.utc).isoformat()
 
     try:
@@ -140,18 +195,14 @@ def update_event(event_id: str, changes: dict) -> Optional[dict]:
             .table("events")
             .update(values)
             .eq("id", str(event_id))
+            .eq("status", "active")
             .execute()
         )
-
     except Exception as error:
         print(f"Failed to update event: {error}")
-
         raise DatabaseError("update_event failed") from error
 
-    if not result.data:
-        return None
-
-    return result.data[0]
+    return result.data[0] if result.data else None
 
 
 def list_by_ids(event_ids: list[str]) -> list[dict]:
@@ -169,10 +220,8 @@ def list_by_ids(event_ids: list[str]) -> list[dict]:
             .order("created_at", desc=True)
             .execute()
         )
-
     except Exception as error:
         print(f"Failed to list events by ids: {error}")
-
         raise DatabaseError("list_by_ids failed") from error
 
     return result.data or []
