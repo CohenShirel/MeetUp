@@ -31,6 +31,21 @@ def normalize_name(full_name: str) -> str:
     return " ".join(str(full_name).split()).casefold()
 
 
+def _with_display_name(user: dict) -> dict:
+    """משלים שם תצוגה לחשבון ישן שנשמר בלי שם מלא.
+
+    השם המלא הוא שדה חובה בתשובות השרת, ולכן בלעדיו הבקשה נכשלת.
+    במקומו מוצג שם המשתמש, ואם גם הוא חסר, החלק שלפני ה-@ במייל.
+    """
+
+    if not (user.get("full_name") or "").strip():
+        user["full_name"] = (
+            user.get("username") or str(user["email"]).split("@")[0]
+        )
+
+    return user
+
+
 def find_by_email(email: str) -> Optional[dict]:
     """מאתר משתמשת לפי כתובת המייל שלה."""
 
@@ -52,7 +67,7 @@ def find_by_email(email: str) -> Optional[dict]:
     if not result.data:
         return None
 
-    return result.data[0]
+    return _with_display_name(result.data[0])
 
 
 def find_by_id(user_id: str) -> Optional[dict]:
@@ -76,7 +91,7 @@ def find_by_id(user_id: str) -> Optional[dict]:
     if not result.data:
         return None
 
-    return result.data[0]
+    return _with_display_name(result.data[0])
 
 
 def find_by_username(username: str) -> Optional[dict]:
@@ -100,7 +115,7 @@ def find_by_username(username: str) -> Optional[dict]:
     if not result.data:
         return None
 
-    return result.data[0]
+    return _with_display_name(result.data[0])
 
 
 def create_user(
@@ -159,4 +174,4 @@ def update_salutation(user_id: str, salutation: str) -> Optional[dict]:
     if not result.data:
         return None
 
-    return result.data[0]
+    return _with_display_name(result.data[0])
