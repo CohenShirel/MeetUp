@@ -233,3 +233,358 @@ def test_us113_create_event_without_returned_row_raises(monkeypatch):
         event_repository.create_event(
             name="פיקניק", description="", organizer_id="1"
         )
+
+
+# ---------------------------------------------------------------------------
+# US 114 – אירוע שקשור לקבוצה אחת או יותר
+# ---------------------------------------------------------------------------
+
+def _create_group(client, headers, name="חברות מהתואר"):
+    """יוצרת קבוצה דרך ה-endpoint של US 97, ומחזירה את המזהה שלה."""
+
+    response = client.post(
+        "/api/groups",
+        json={"name": name, "icon": "👥", "color": "#4f46e5"},
+        headers=headers
+    )
+
+    assert response.status_code == 201
+
+    return response.json()["id"]
+
+
+def _user_id(client, headers):
+    """מחזירה את מזהה המשתמשת לפי הטוקן שלה."""
+
+    return client.get("/api/users/me", headers=headers).json()["id"]
+
+
+def _join_group(fake_database, group_id, user_id, role="member"):
+    """מצרפת משתמשת לקבוצה ישירות בבסיס הנתונים המזויף.
+
+    עדיין אין endpoint להצטרפות (Epic 83), לכן הבדיקות מוסיפות חברות כך.
+    """
+
+    fake_database.table("group_members").insert(
+        {"group_id": group_id, "user_id": user_id, "role": role}
+    ).execute()
+
+
+def test_us114_ac1_member_can_create_event_in_group(client, auth_headers):
+    """קריטריון 1: אפשר ליצור אירוע במסגרת קבוצה שאני חברה בה."""
+
+    group_id = _create_group(client, auth_headers)
+
+    response = _create_event(client, auth_headers, group_ids=[group_id])
+
+    assert response.status_code == 201
+    assert [group["id"] for group in response.json()["groups"]] == [group_id]
+
+
+def test_us114_ac2_event_linked_to_multiple_groups(client, auth_headers):
+    """קריטריון 2: אפשר לשייך את האירוע לכמה קבוצות במקביל."""
+
+    first = _create_group(client, auth_headers, "א - משפחה")
+    second = _create_group(client, auth_headers, "ב - עבודה")
+
+    response = _create_event(client, auth_headers, group_ids=[first, second])
+
+    assert response.status_code == 201
+    assert {group["id"] for group in response.json()["groups"]} == {first, second}
+
+
+def test_us114_ac2_duplicate_group_is_linked_once(
+    client, auth_headers, fake_database
+):
+    """מקרה קצה: אותה קבוצה פעמיים נשמרת פעם אחת."""
+
+    group_id = _create_group(client, auth_headers)
+
+    _create_event(client, auth_headers, group_ids=[group_id, group_id])
+
+    assert len(fake_database.tables["event_groups"].rows) == 1
+
+
+def test_us114_ac3_regular_member_can_create_event(
+    client, auth_headers, other_headers, fake_database
+):
+    """קריטריון 3: חברה רגילה (לא מנהלת) יכולה ליצור אירוע בקבוצה."""
+
+    group_id = _create_group(client, auth_headers)
+    _join_group(fake_database, group_id, _user_id(client, other_headers))
+
+    response = _create_event(client, other_headers, group_ids=[group_id])
+
+    assert response.status_code == 201
+    assert response.json()["is_organizer"] is True
+
+
+def test_us114_cannot_use_group_i_am_not_member_of(
+    client, auth_headers, other_headers, fake_database
+):
+    """רק קבוצות שאני חברה בהן. אחרת 403, והאירוע לא נוצר."""
+
+    group_id = _create_group(client, auth_headers)
+
+    response = _create_event(client, other_headers, group_ids=[group_id])
+
+    assert response.status_code == 403
+    assert fake_database.tables.get("events") is None or (
+        fake_database.tables["events"].rows == []
+    )
+
+
+def test_us114_unknown_group_is_rejected(client, auth_headers):
+    """מקרה קצה: קבוצה שלא קיימת נדחית."""
+
+    response = _create_event(
+        client, auth_headers, group_ids=["00000000-0000-0000-0000-000000000000"]
+    )
+
+    assert response.status_code == 403
+
+
+def test_us114_ac4_group_link_is_saved(client, auth_headers):
+    """קריטריון 4: השיוך נשמר ומוצג גם כשפותחים את האירוע מחדש."""
+
+    group_id = _create_group(client, auth_headers, "שכנות")
+    event_id = _create_event(
+        client, auth_headers, group_ids=[group_id]
+    ).json()["id"]
+
+    response = client.get(f"/api/events/{event_id}", headers=auth_headers)
+
+    assert response.json()["groups"] == [{"id": group_id, "name": "שכנות"}]
+
+
+def test_us114_ac5_creator_is_organizer(client, auth_headers):
+    """קריטריון 5: היוצרת היא המארגנת גם באירוע קבוצתי."""
+
+    group_id = _create_group(client, auth_headers)
+
+    body = _create_event(client, auth_headers, group_ids=[group_id]).json()
+
+    assert body["organizer_id"] == _user_id(client, auth_headers)
+
+
+def test_us114_ac6_group_membership_does_not_grant_access(
+    client, auth_headers, other_headers, fake_database
+):
+    """קריטריון 6: חברה בקבוצה לא מקבלת גישה לאירוע באופן אוטומטי."""
+
+    group_id = _create_group(client, auth_headers)
+    _join_group(fake_database, group_id, _user_id(client, other_headers))
+    event_id = _create_event(
+        client, auth_headers, group_ids=[group_id]
+    ).json()["id"]
+
+    response = client.get(f"/api/events/{event_id}", headers=other_headers)
+
+    assert response.status_code == 404
+
+
+def test_us114_standalone_event_has_no_groups(client, auth_headers):
+    """אירוע בלי קבוצות נשאר אירוע עצמאי (US 113)."""
+
+    assert _create_event(client, auth_headers).json()["groups"] == []
+
+
+# ---------------------------------------------------------------------------
+# US 114 – אירוע לא נשאר חצי-שמור כשהשיוך לקבוצות נכשל
+# ---------------------------------------------------------------------------
+
+def test_us114_ac4_failed_group_link_removes_event(
+    client, auth_headers, fake_database, monkeypatch
+):
+    """קריטריון 4: אם שמירת השיוך נכשלה, האירוע לא נשאר כאירוע עצמאי."""
+
+    import event_repository
+    from errors import DatabaseError
+
+    group_id = _create_group(client, auth_headers)
+
+    def failing_link(event_id, group_ids):
+        raise DatabaseError("link_groups failed")
+
+    monkeypatch.setattr(event_repository, "link_groups", failing_link)
+
+    response = _create_event(client, auth_headers, group_ids=[group_id])
+
+    assert response.status_code == 500
+    assert fake_database.tables["events"].rows == []
+
+
+# ---------------------------------------------------------------------------
+# US 115 – עריכת פרטי אירוע
+# ---------------------------------------------------------------------------
+
+def _cancel_directly(fake_database, event_id):
+    """מסמנת אירוע כמבוטל ישירות ב-DB המזויף (הביטול עצמו הוא US 116)."""
+
+    for row in fake_database.tables["events"].rows:
+        if row["id"] == event_id:
+            row["status"] = "cancelled"
+
+
+def test_us115_ac1_ac3_ac4_organizer_can_edit(client, auth_headers):
+    """קריטריונים 1, 3 ו-4: המארגנת משנה שם ותיאור והשינוי נשמר."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    response = client.patch(
+        f"/api/events/{event_id}",
+        json={"name": "פיקניק בים", "description": "נפגשות בחוף"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "פיקניק בים"
+    assert response.json()["updated_at"] is not None
+
+
+def test_us115_ac5_updated_details_are_shown(client, auth_headers):
+    """קריטריון 5: אחרי השמירה רואים את הפרטים המעודכנים."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    client.patch(
+        f"/api/events/{event_id}",
+        json={"description": "תיאור חדש"},
+        headers=auth_headers
+    )
+
+    body = client.get(f"/api/events/{event_id}", headers=auth_headers).json()
+
+    assert body["description"] == "תיאור חדש"
+    assert body["name"] == "פיקניק בפארק"
+
+
+def test_us115_ac1_other_user_cannot_edit(
+    client, auth_headers, other_headers
+):
+    """קריטריון 1: משתמשת שאינה המארגנת מקבלת 403, והאירוע לא משתנה."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    response = client.patch(
+        f"/api/events/{event_id}", json={"name": "נפרץ"}, headers=other_headers
+    )
+
+    assert response.status_code == 403
+
+    body = client.get(f"/api/events/{event_id}", headers=auth_headers).json()
+
+    assert body["name"] == "פיקניק בפארק"
+
+
+def test_us115_ac7_group_admin_cannot_edit(
+    client, auth_headers, other_headers, fake_database
+):
+    """קריטריון 7 (וגם US 114 קריטריון 7): מנהלת הקבוצה לא יכולה לערוך."""
+
+    group_id = _create_group(client, other_headers)
+    _join_group(fake_database, group_id, _user_id(client, auth_headers))
+    event_id = _create_event(
+        client, auth_headers, group_ids=[group_id]
+    ).json()["id"]
+
+    response = client.patch(
+        f"/api/events/{event_id}", json={"name": "x"}, headers=other_headers
+    )
+
+    assert response.status_code == 403
+
+
+def test_us115_ac6_can_edit_active_event_after_its_date(
+    client, auth_headers, fake_database
+):
+    """קריטריון 6: אירוע פעיל ניתן לעריכה גם אחרי שהתאריך שלו עבר."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+    fake_database.tables["events"].rows[0]["scheduled_at"] = (
+        "2020-01-01T18:00:00+00:00"
+    )
+
+    response = client.patch(
+        f"/api/events/{event_id}", json={"name": "סיכום"}, headers=auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "סיכום"
+
+
+def test_us115_ac8_cannot_edit_cancelled_event(
+    client, auth_headers, fake_database
+):
+    """קריטריון 8: אי אפשר לערוך אירוע שבוטל."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+    _cancel_directly(fake_database, event_id)
+
+    response = client.patch(
+        f"/api/events/{event_id}", json={"name": "x"}, headers=auth_headers
+    )
+
+    assert response.status_code == 409
+
+
+def test_us115_ac3_cannot_save_empty_name(client, auth_headers):
+    """קריטריון 3: גם בעריכה, השם לא יכול להיות ריק."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    response = client.patch(
+        f"/api/events/{event_id}", json={"name": "  "}, headers=auth_headers
+    )
+
+    assert response.status_code == 422
+
+
+def test_us115_empty_update_is_rejected(client, auth_headers):
+    """מקרה קצה: בקשה בלי שדות לעדכון נדחית."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    response = client.patch(
+        f"/api/events/{event_id}", json={}, headers=auth_headers
+    )
+
+    assert response.status_code == 422
+
+
+def test_us115_organizer_cannot_be_changed(
+    client, auth_headers, registered_user
+):
+    """אבטחה: אי אפשר להחליף מארגנת דרך גוף הבקשה."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    body = client.patch(
+        f"/api/events/{event_id}",
+        json={"name": "חדש", "organizer_id": "someone-else"},
+        headers=auth_headers
+    ).json()
+
+    assert body["organizer_id"] == registered_user["user"]["id"]
+
+
+def test_us115_edit_requires_authentication(client, auth_headers):
+    """דרישת אבטחה: עריכה דורשת התחברות."""
+
+    event_id = _create_event(client, auth_headers).json()["id"]
+
+    response = client.patch(f"/api/events/{event_id}", json={"name": "x"})
+
+    assert response.status_code == 401
+
+
+def test_us115_edit_missing_event_returns_404(client, auth_headers):
+    """מקרה קצה: עריכת אירוע שלא קיים מחזירה 404."""
+
+    response = client.patch(
+        "/api/events/00000000-0000-0000-0000-000000000000",
+        json={"name": "x"},
+        headers=auth_headers
+    )
+
+    assert response.status_code == 404
