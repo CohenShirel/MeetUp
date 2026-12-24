@@ -108,7 +108,21 @@ def get_user_groups(
             .eq("owner_id", str(current_user["id"]))
             .execute()
         )
-        return result.data or []
+        groups = result.data or []
+        for group in groups:
+            members_result = (
+                supabase
+                .table("group_members")
+                .select("user_id")
+                .eq("group_id", group["id"])
+                .execute()
+            )
+            member_ids = {str(group["owner_id"])}
+            for row in members_result.data or []:
+                member_ids.add(str(row["user_id"]))
+            group["members_count"] = len(member_ids)
+
+        return groups
     except Exception as error:
         print(f"Failed to load groups: {error}")
         raise HTTPException(
@@ -140,7 +154,34 @@ def get_group_details(
                 detail="הקבוצה לא נמצאה"
             )
 
-        return result.data[0]
+        group = result.data[0]
+        owner_result = (
+            supabase
+            .table("users")
+            .select("full_name")
+            .eq("id", group["owner_id"])
+            .limit(1)
+            .execute()
+        )
+        group["owner_name"] = (
+            owner_result.data[0]["full_name"]
+            if owner_result.data
+            else None
+        )
+
+        members_result = (
+            supabase
+            .table("group_members")
+            .select("user_id")
+            .eq("group_id", group_id)
+            .execute()
+        )
+        member_ids = {str(group["owner_id"])}
+        for row in members_result.data or []:
+            member_ids.add(str(row["user_id"]))
+        group["members_count"] = len(member_ids)
+
+        return group
 
     except HTTPException:
         raise

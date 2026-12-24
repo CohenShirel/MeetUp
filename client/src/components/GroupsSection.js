@@ -163,9 +163,7 @@ function GroupsSection({ token, user }) {
 
           <p style={styles.detailRow}>
             <strong>מנהלת / יוצרת:</strong>{' '}
-            {isGroupAdmin(selectedGroup, user)
-              ? user.email
-              : selectedGroup.owner_id}
+            {selectedGroup.owner_name}
           </p>
 
           <p style={styles.detailRow}>
