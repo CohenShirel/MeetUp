@@ -212,3 +212,53 @@ export function createEvent(details, token) {
 export function fetchEvent(eventId, token) {
   return request(`/api/events/${encodeURIComponent(eventId)}`, { token });
 }
+
+
+// US 114 – הקבוצות שאני חברה בהן (לשיוך אירוע לקבוצות)
+export function fetchGroupsIBelongTo(token) {
+  return request('/api/me/groups', { token });
+}
+
+
+// US 115 – עריכת פרטי אירוע
+export function updateEvent(eventId, changes, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}`, {
+    method: 'PATCH',
+    body: changes,
+    token
+  });
+}
+
+
+// US 121 – הזמנת משתמשת רשומה לאירוע לפי המייל שלה (למארגנת בלבד)
+export function inviteToEvent(eventId, email, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}/invitations`, {
+    method: 'POST',
+    body: { email },
+    token
+  });
+}
+
+
+// US 121 – רשימת המוזמנות לאירוע ומצב ההזמנה של כל אחת (למארגנת בלבד)
+export function fetchEventInvitees(eventId, token) {
+  return request(
+    `/api/events/${encodeURIComponent(eventId)}/invitations`,
+    { token }
+  );
+}
+
+
+// US 125 – ההזמנות שלי שממתינות לאישור
+export function fetchMyInvitations(token) {
+  return request('/api/invitations/mine', { token });
+}
+
+
+// US 125 – אישור ההזמנה שלי לאירוע
+export function acceptInvitation(eventId, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}/accept`, {
+    method: 'POST',
+    token
+  });
+}

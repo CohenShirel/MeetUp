@@ -3,10 +3,11 @@ import React, { useState } from 'react';
 import EventDetails from './EventDetails';
 import EventForm from './EventForm';
 import MyEvents from './MyEvents';
-import { createEvent } from '../api';
+import MyInvitations from './MyInvitations';
+import { createEvent, fetchEvent, updateEvent } from '../api';
 
 
-// US 113–117 – מסך האירועים: מעבר בין הרשימה, טופס היצירה ועמוד האירוע.
+// US 113–117, 125 – מסך האירועים: מעבר בין הרשימה, טופס היצירה ועמוד האירוע.
 // המסך הנוכחי נשמר ב-state אחד, בלי ספריית ניתוב.
 function EventsPage({ token }) {
   const [view, setView] = useState({ name: 'list' });
@@ -30,6 +31,31 @@ function EventsPage({ token }) {
         submitLabel="יצירת האירוע"
         onSubmit={create}
         onBack={showList}
+        groupsToken={token}
+      />
+    );
+  }
+
+  // US 115 – עריכה: הטופס נפתח עם הפרטים הנוכחיים, ואחרי השמירה חוזרים לעמוד האירוע
+  const openEdit = async (eventId) => {
+    const event = await fetchEvent(eventId, token);
+    setView({ name: 'edit', event });
+  };
+
+  const saveEdit = async (changes) => {
+    await updateEvent(view.event.id, changes, token);
+    showEvent(view.event.id);
+  };
+
+
+  if (view.name === 'edit') {
+    return (
+      <EventForm
+        title="עריכת אירוע"
+        submitLabel="שמירת השינויים"
+        initialValues={view.event}
+        onSubmit={saveEdit}
+        onBack={() => showEvent(view.event.id)}
       />
     );
   }
@@ -40,16 +66,22 @@ function EventsPage({ token }) {
         token={token}
         eventId={view.eventId}
         onBack={showList}
+        onEdit={openEdit}
       />
     );
   }
 
   return (
-    <MyEvents
-      token={token}
-      onCreate={() => setView({ name: 'create' })}
-      onOpenEvent={showEvent}
-    />
+    <>
+      {/* US 125 – הזמנות שממתינות לאישור. אחרי האישור עוברים לעמוד האירוע */}
+      <MyInvitations token={token} onAccepted={showEvent} />
+
+      <MyEvents
+        token={token}
+        onCreate={() => setView({ name: 'create' })}
+        onOpenEvent={showEvent}
+      />
+    </>
   );
 }
 

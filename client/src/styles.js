@@ -400,6 +400,70 @@ const styles = {
 
   pageSpacer: {
     height: '24px'
+  },
+
+  checkboxRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    marginBottom: '8px',
+    fontSize: '15px',
+    cursor: 'pointer'
+  },
+
+  groupBox: {
+    marginBottom: '18px',
+    padding: '12px 14px',
+    border: '1px solid #e3e5f0',
+    borderRadius: '12px',
+    background: '#fbfbfe'
+  },
+
+  groupChip: {
+    display: 'inline-block',
+    margin: '0 0 6px 6px',
+    padding: '4px 12px',
+    borderRadius: '999px',
+    background: '#eef2ff',
+    color: '#4338ca',
+    fontSize: '13px'
+  },
+
+  inviteRow: {
+    display: 'flex',
+    gap: '8px',
+    alignItems: 'center',
+    marginBottom: '12px'
+  },
+
+  inviteeRow: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '8px 0',
+    borderTop: '1px solid #eef0f6',
+    fontSize: '15px'
+  },
+
+  pendingBadge: {
+    display: 'inline-block',
+    padding: '2px 9px',
+    borderRadius: '999px',
+    background: '#fffaeb',
+    color: '#b54708',
+    fontSize: '12px',
+    whiteSpace: 'nowrap'
+  },
+
+  acceptedBadge: {
+    display: 'inline-block',
+    padding: '2px 9px',
+    borderRadius: '999px',
+    background: '#ecfdf3',
+    color: '#027a48',
+    fontSize: '12px',
+    whiteSpace: 'nowrap'
   }
 };
 
