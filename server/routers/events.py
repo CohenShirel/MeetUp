@@ -8,9 +8,9 @@ from errors import DatabaseError
 from event_access import (
     database_error,
     event_not_found,
-    find_event_or_404,
     is_organizer,
     require_active,
+    require_event_access,
     require_organizer
 )
 from models import (
@@ -133,17 +133,13 @@ def get_event(
     event_id: str,
     current_user: dict = Depends(get_current_user)
 ):
-    """מחזיר את פרטי האירוע למארגנת שלו.
+    """מחזיר את פרטי האירוע למארגנת ולמוזמנות שאישרו (US 126).
 
-    עד שיהיו הזמנות (US 126), רק המארגנת רשאית לצפות. כל משתמשת אחרת
-    מקבלת 404, כדי לא לחשוף שהאירוע קיים.
+    כל משתמשת אחרת מקבלת 404, כדי לא לחשוף שהאירוע קיים.
+    US 114 קריטריון קבלה 6: חברות בקבוצה לא נותנת גישה לאירוע.
     """
 
-    event = find_event_or_404(event_id)
-
-    # US 114 קריטריון קבלה 6: חברות בקבוצה לא נותנת גישה לאירוע
-    if not is_organizer(event, current_user):
-        raise event_not_found()
+    event = require_event_access(event_id, current_user)
 
     try:
         groups = _event_groups(event["id"])
