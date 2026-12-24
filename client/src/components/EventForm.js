@@ -4,9 +4,11 @@ import styles from '../styles';
 import GroupPicker from './GroupPicker';
 
 
+const toLocalInput = (value) => (value ? String(value).slice(0, 16) : '');
+
 // US 113 – טופס אירוע: שם ותיאור חובה.
 // US 114 – כשמועבר groupsToken (ביצירה), מוצגת גם בחירת קבוצות.
-// אותו טופס משמש ליצירה, וגם לעריכה (US 115) עם ערכים התחלתיים.
+// US 178 (251) – בחירה בין תאריך קבוע לסקר בלי לאבד נתונים במעבר ביניהם.
 function EventForm({
   title,
   submitLabel,
@@ -20,15 +22,40 @@ function EventForm({
     initialValues?.description || ''
   );
   const [groupIds, setGroupIds] = useState([]);
+
+  // שומרים את הנתונים של שני המצבים בנפרד כדי שמעבר ביניהם לא ימחק כלום
+  const [dateMode, setDateMode] = useState(
+    initialValues?.date_mode === 'poll' ? 'poll' : 'fixed'
+  );
+  const [fixedDatetime, setFixedDatetime] = useState(
+    toLocalInput(initialValues?.fixed_datetime)
+  );
+  const [pollDeadline, setPollDeadline] = useState(
+    toLocalInput(initialValues?.poll_deadline)
+  );
+  const [pollOptions, setPollOptions] = useState(
+    initialValues?.date_options?.length
+      ? initialValues.date_options.map(toLocalInput)
+      : ['', '']
+  );
+
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
+  const updatePollOption = (index, value) => {
+    setPollOptions((prev) =>
+      prev.map((item, idx) => (idx === index ? value : item))
+    );
+  };
+
+  const addPollOption = () => {
+    setPollOptions((prev) => [...prev, '']);
+  };
 
   const submit = async (event) => {
     event.preventDefault();
     setError('');
 
-    // קריטריון קבלה 3: לא שולחים טופס בלי שם ותיאור
     if (!name.trim() || !description.trim()) {
       setError('יש להזין שם ותיאור לאירוע');
       return;
@@ -37,20 +64,38 @@ function EventForm({
     setSaving(true);
 
     try {
-      const details = { name: name.trim(), description: description.trim() };
+      const details = {
+        name: name.trim(),
+        description: description.trim(),
+        date_mode: dateMode
+      };
 
       if (groupsToken) {
         details.group_ids = groupIds;
       }
 
-      await onSubmit(details);
+      if (dateMode === 'fixed') {
+        if (fixedDatetime) {
+          details.fixed_datetime = fixedDatetime;
+        }
+      } else {
+        if (pollDeadline) {
+          details.poll_deadline = pollDeadline;
+        }
+        const cleanedOptions = pollOptions
+          .map((opt) => opt.trim())
+          .filter(Boolean);
+        if (cleanedOptions.length > 0) {
+          details.date_options = cleanedOptions;
+        }
+      }
 
+      await onSubmit(details);
     } catch (requestError) {
       setError(requestError.message);
       setSaving(false);
     }
   };
-
 
   return (
     <section style={styles.wideCard}>
@@ -77,6 +122,76 @@ function EventForm({
           maxLength={2000}
           placeholder="מה מתוכנן, מה להביא..."
         />
+
+        <fieldset style={{ border: 'none', padding: 0, margin: '12px 0' }}>
+          <legend style={styles.label}>סוג תיאום מועד</legend>
+          <label style={{ marginLeft: '16px' }}>
+            <input
+              type="radio"
+              name="dateMode"
+              value="fixed"
+              checked={dateMode === 'fixed'}
+              onChange={() => setDateMode('fixed')}
+            />{' '}
+            תאריך קבוע
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="dateMode"
+              value="poll"
+              checked={dateMode === 'poll'}
+              onChange={() => setDateMode('poll')}
+            />{' '}
+            סקר תאריכים
+          </label>
+        </fieldset>
+
+        {dateMode === 'fixed' ? (
+          <div>
+            <label style={styles.label} htmlFor="fixed-datetime">
+              תאריך ושעה קבועים
+            </label>
+            <input
+              id="fixed-datetime"
+              type="datetime-local"
+              style={styles.input}
+              value={fixedDatetime}
+              onChange={(event) => setFixedDatetime(event.target.value)}
+            />
+          </div>
+        ) : (
+          <div>
+            <label style={styles.label} htmlFor="poll-deadline">
+              דד-ליין להצבעה
+            </label>
+            <input
+              id="poll-deadline"
+              type="datetime-local"
+              style={styles.input}
+              value={pollDeadline}
+              onChange={(event) => setPollDeadline(event.target.value)}
+            />
+
+            <label style={styles.label}>מועדים מוצעים</label>
+            {pollOptions.map((option, index) => (
+              <input
+                key={index}
+                type="datetime-local"
+                style={{ ...styles.input, marginBottom: '8px' }}
+                value={option}
+                onChange={(event) => updatePollOption(index, event.target.value)}
+              />
+            ))}
+            <button
+              type="button"
+              style={styles.ghostButton}
+              onClick={addPollOption}
+            >
+              + הוספת מועד
+            </button>
+          </div>
+        )}
 
         {groupsToken && (
           <GroupPicker
