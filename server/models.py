@@ -238,3 +238,22 @@ class Invitee(BaseModel):
     email: str
     status: InvitationStatus
     invited_at: Optional[str] = None
+
+
+class PendingInvitation(BaseModel):
+    """US 125 – הזמנה שממתינה לאישור שלי.
+
+    רק שם האירוע ושם המארגנת: פרטי האירוע נפתחים רק אחרי האישור (קריטריון 6).
+    """
+
+    event_id: str
+    event_name: str
+    organizer_name: str
+    invited_at: Optional[str] = None
+
+
+class InvitationAccepted(BaseModel):
+    """US 125 – תשובה לאישור הזמנה."""
+
+    event_id: str
+    status: InvitationStatus

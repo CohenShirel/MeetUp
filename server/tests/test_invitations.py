@@ -93,6 +93,29 @@ def test_us121_ac1_organizer_can_invite_registered_user(
     assert response.json()["status"] == "pending"
 
 
+def test_us121_ac1_organizer_can_invite_from_her_friends_list(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 1: מה שרשימת החברים מחזירה מספיק כדי להזמין חברה לאירוע."""
+
+    request = client.post(
+        "/api/friends/requests",
+        json={"receiver_id": int(_user_id(client, guest_headers))},
+        headers=auth_headers
+    ).json()
+    client.post(
+        f"/api/friends/requests/{request['id']}/accept", headers=guest_headers
+    )
+
+    friend = client.get("/api/friends", headers=auth_headers).json()[0]
+    response = _invite(client, auth_headers, event_id, friend["email"])
+
+    assert response.status_code == 201
+    # המסך מסתיר חברה שכבר הוזמנה לפי השוואת המזהים האלה
+    assert response.json()["user_id"] == friend["id"]
+    assert response.json()["status"] == "pending"
+
+
 def test_us121_ac1_email_is_case_insensitive(
     client, auth_headers, guest_headers, event_id
 ):
@@ -565,3 +588,229 @@ def test_us126_shared_dependency_for_team_routes(
         f"/demo/{event_id}", headers=stranger_headers
     ).status_code == 404
     assert demo_client.get(f"/demo/{event_id}").status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# US 125 – אישור הזמנה לאירוע
+# ---------------------------------------------------------------------------
+
+def _accept(client, headers, event_id):
+    return client.post(f"/api/events/{event_id}/accept", headers=headers)
+
+
+def test_us125_ac1_invitee_can_accept_invitation(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 1: מוזמנת מאשרת את ההזמנה שלה."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+
+    response = _accept(client, guest_headers, event_id)
+
+    assert response.status_code == 200
+    assert response.json() == {"event_id": event_id, "status": "accepted"}
+
+
+def test_us125_ac2_each_invitee_accepts_on_her_own(
+    client, auth_headers, guest_headers, stranger_headers, event_id
+):
+    """קריטריון 2: כל מוזמנת מאשרת בנפרד, והאישור של אחת לא מאשר את השנייה."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    _invite(client, auth_headers, event_id, "hila@example.com")
+
+    _accept(client, guest_headers, event_id)
+
+    statuses = {
+        row["email"]: row["status"]
+        for row in client.get(
+            f"/api/events/{event_id}/invitations", headers=auth_headers
+        ).json()
+    }
+
+    assert statuses == {
+        "yael@example.com": "accepted",
+        "hila@example.com": "pending",
+    }
+
+
+def test_us125_ac3_status_becomes_accepted(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 3: אחרי האישור מצב ההזמנה הוא "אושרה"."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    _accept(client, guest_headers, event_id)
+
+    invitees = client.get(
+        f"/api/events/{event_id}/invitations", headers=auth_headers
+    ).json()
+
+    assert invitees[0]["status"] == "accepted"
+
+
+def test_us125_ac4_access_is_granted_immediately(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 4: מיד אחרי האישור המוזמנת רואה את האירוע."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+
+    assert client.get(
+        f"/api/events/{event_id}", headers=guest_headers
+    ).status_code == 404
+
+    _accept(client, guest_headers, event_id)
+
+    assert client.get(
+        f"/api/events/{event_id}", headers=guest_headers
+    ).status_code == 200
+
+
+def test_us125_ac5_no_need_to_wait_for_other_invitees(
+    client, auth_headers, guest_headers, stranger_headers, event_id
+):
+    """קריטריון 5: הגישה לא תלויה באישור של מוזמנות אחרות."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    _invite(client, auth_headers, event_id, "hila@example.com")
+
+    _accept(client, guest_headers, event_id)
+
+    assert client.get(
+        f"/api/events/{event_id}", headers=guest_headers
+    ).status_code == 200
+
+
+def test_us125_ac6_invitee_who_did_not_accept_cannot_view(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 6: בלי אישור אין צפייה בפרטי האירוע."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+
+    assert client.get(
+        f"/api/events/{event_id}", headers=guest_headers
+    ).status_code == 404
+
+
+def test_us125_ac7_accepting_grants_no_management_rights(
+    client, auth_headers, guest_headers, stranger_headers, event_id
+):
+    """קריטריון 7: אחרי האישור עדיין אין עריכה (ביטול ומחיקה: US 116/117) או הזמנה."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    _accept(client, guest_headers, event_id)
+
+    edit = client.patch(
+        f"/api/events/{event_id}", json={"name": "שם אחר"}, headers=guest_headers
+    )
+    invite = _invite(client, guest_headers, event_id, "hila@example.com")
+
+    assert edit.status_code == 403
+    assert invite.status_code == 403
+
+
+def test_us125_ac8_must_be_logged_in_to_accept(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 8: מי שלא מחוברת (או לא רשומה) מקבלת 401 ונדרשת להתחבר."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+
+    assert client.post(f"/api/events/{event_id}/accept").status_code == 401
+
+
+def test_us125_cannot_accept_without_invitation(
+    client, stranger_headers, event_id
+):
+    """דרישת אבטחה: מי שלא הוזמנה לא יכולה "לאשר" ולקבל גישה. 404, בלי לחשוף."""
+
+    assert _accept(client, stranger_headers, event_id).status_code == 404
+    assert client.get(
+        f"/api/events/{event_id}", headers=stranger_headers
+    ).status_code == 404
+
+
+def test_us125_accept_twice_is_harmless(
+    client, auth_headers, guest_headers, event_id
+):
+    """מקרה קצה: אישור כפול מחזיר שוב "אושרה"."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    _accept(client, guest_headers, event_id)
+
+    response = _accept(client, guest_headers, event_id)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "accepted"
+
+
+def test_us125_cannot_accept_invitation_to_cancelled_event(
+    client, auth_headers, guest_headers, event_id
+):
+    """מקרה קצה: אירוע מבוטל. לפי US 116 הוא לא נגיש למוזמנות."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    _cancel_directly(event_id)
+
+    assert _accept(client, guest_headers, event_id).status_code == 404
+
+
+def test_us125_accept_missing_event_returns_404(client, guest_headers):
+    """מקרה קצה: אירוע שלא קיים או מזהה לא תקין."""
+
+    assert _accept(client, guest_headers, "not-a-uuid").status_code == 404
+    assert _accept(
+        client, guest_headers, "00000000-0000-0000-0000-000000000000"
+    ).status_code == 404
+
+
+def test_us125_my_pending_invitations_lists_only_mine(
+    client, auth_headers, guest_headers, stranger_headers
+):
+    """ההזמנות שלי: רק הזמנות ממתינות שלי, עם שם האירוע ושם המארגנת."""
+
+    waiting = _create_event(client, auth_headers, name="ממתינה")
+    accepted = _create_event(client, auth_headers, name="אושרה")
+    other = _create_event(client, auth_headers, name="של הילה")
+
+    _invite(client, auth_headers, waiting, "yael@example.com")
+    _invite(client, auth_headers, accepted, "yael@example.com")
+    _invite(client, auth_headers, other, "hila@example.com")
+    _accept(client, guest_headers, accepted)
+
+    response = client.get("/api/invitations/mine", headers=guest_headers)
+
+    assert response.status_code == 200
+    assert [row["event_id"] for row in response.json()] == [waiting]
+    assert response.json()[0]["event_name"] == "ממתינה"
+    assert response.json()[0]["organizer_name"] == "טליה חליוה"
+    assert "description" not in response.json()[0]
+
+
+def test_us125_my_pending_invitations_skip_cancelled_events(
+    client, auth_headers, guest_headers, event_id
+):
+    """מקרה קצה: הזמנה לאירוע שבוטל לא מוצגת."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    _cancel_directly(event_id)
+
+    assert client.get(
+        "/api/invitations/mine", headers=guest_headers
+    ).json() == []
+
+
+def test_us125_my_pending_invitations_empty(client, guest_headers):
+    """מקרה קצה: בלי הזמנות מקבלים רשימה ריקה."""
+
+    assert client.get(
+        "/api/invitations/mine", headers=guest_headers
+    ).json() == []
+
+
+def test_us125_my_pending_invitations_require_authentication(client):
+    """דרישת אבטחה: בלי טוקן מקבלים 401."""
+
+    assert client.get("/api/invitations/mine").status_code == 401

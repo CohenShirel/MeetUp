@@ -155,7 +155,7 @@ def update_event(event_id: str, changes: dict) -> Optional[dict]:
 
 
 def list_by_ids(event_ids: list[str]) -> list[dict]:
-    """US 126 – מחזיר אירועים לפי רשימת מזהים, מהחדש לישן."""
+    """US 125 – מחזיר אירועים לפי רשימת מזהים, מהחדש לישן."""
 
     if not event_ids:
         return []
