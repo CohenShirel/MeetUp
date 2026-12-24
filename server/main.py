@@ -4,7 +4,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 import config
-from routers import auth, events, friends, groups, health, my_events, my_groups, users
+from routers import (
+    auth,
+    events,
+    friends,
+    groups,
+    health,
+    invitations,
+    my_events,
+    my_groups,
+    users
+)
 
 
 # בדיקה שכל משתני הסביבה הוגדרו לפני עליית השרת
@@ -37,3 +47,4 @@ app.include_router(my_events.router)
 app.include_router(users.router)
 app.include_router(events.router)
 app.include_router(my_groups.router)
+app.include_router(invitations.router)
