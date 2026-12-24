@@ -277,3 +277,9 @@ CREATE TABLE IF NOT EXISTS event_date_options (
 
 CREATE INDEX IF NOT EXISTS idx_event_date_options_event_id
   ON event_date_options(event_id);
+
+-- אבטחה: הגישה לטבלה נעשית אך ורק דרך השרת.
+-- בלי ההרשאה המפורשת השרת מקבל permission denied, ואף אירוע לא נפתח.
+alter table public.event_date_options enable row level security;
+
+grant select, insert, update, delete on public.event_date_options to service_role;
