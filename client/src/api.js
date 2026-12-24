@@ -247,3 +247,18 @@ export function fetchEventInvitees(eventId, token) {
     { token }
   );
 }
+
+
+// US 125 – ההזמנות שלי שממתינות לאישור
+export function fetchMyInvitations(token) {
+  return request('/api/invitations/mine', { token });
+}
+
+
+// US 125 – אישור ההזמנה שלי לאירוע
+export function acceptInvitation(eventId, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}/accept`, {
+    method: 'POST',
+    token
+  });
+}

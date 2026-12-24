@@ -3,10 +3,11 @@ import React, { useState } from 'react';
 import EventDetails from './EventDetails';
 import EventForm from './EventForm';
 import MyEvents from './MyEvents';
+import MyInvitations from './MyInvitations';
 import { createEvent, fetchEvent, updateEvent } from '../api';
 
 
-// US 113–117 – מסך האירועים: מעבר בין הרשימה, טופס היצירה ועמוד האירוע.
+// US 113–117, 125 – מסך האירועים: מעבר בין הרשימה, טופס היצירה ועמוד האירוע.
 // המסך הנוכחי נשמר ב-state אחד, בלי ספריית ניתוב.
 function EventsPage({ token }) {
   const [view, setView] = useState({ name: 'list' });
@@ -71,11 +72,16 @@ function EventsPage({ token }) {
   }
 
   return (
-    <MyEvents
-      token={token}
-      onCreate={() => setView({ name: 'create' })}
-      onOpenEvent={showEvent}
-    />
+    <>
+      {/* US 125 – הזמנות שממתינות לאישור. אחרי האישור עוברים לעמוד האירוע */}
+      <MyInvitations token={token} onAccepted={showEvent} />
+
+      <MyEvents
+        token={token}
+        onCreate={() => setView({ name: 'create' })}
+        onOpenEvent={showEvent}
+      />
+    </>
   );
 }
 
