@@ -49,7 +49,7 @@ def group_id(fake_database, users):
         "description": "נפגשות פעם בחודש",
         "icon": "📚",
         "color": "#9e9cbf",
-        "created_by": users["creator"]["id"]
+        "owner_id": users["creator"]["id"]
     })
 
     for name, role in (
