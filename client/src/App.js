@@ -5,10 +5,10 @@ import { onUnauthorized } from './api';
 import { welcome } from './texts';
 import AuthScreen from './components/AuthScreen';
 import ComingSoon from './components/ComingSoon';
+import EventsPage from './components/EventsPage';
 import FriendsScreen from './components/FriendsScreen';
 import HomeScreen from './components/HomeScreen';
 import GroupsSection from './components/GroupsSection';
-import MyEvents from './components/MyEvents';
 import NavBar from './components/NavBar';
 import ProfileScreen from './components/ProfileScreen';
 
@@ -28,6 +28,7 @@ function App() {
   const [session, setSession] = useState(null);
   const [screen, setScreen] = useState('home');
   const [notice, setNotice] = useState('');
+  const [visit, setVisit] = useState(0);
 
 
   // US 191 – כל בקשה שמוחזרת 401 מחזירה אותנו למסך הכניסה
@@ -67,6 +68,14 @@ function App() {
   };
 
 
+  // לחיצה בתפריט פותחת את המסך מההתחלה, גם אם כבר נמצאים בו
+  // (למשל "אירועים" מתוך עמוד אירוע מחזירה לרשימה)
+  const openScreen = (key) => {
+    setScreen(key);
+    setVisit((current) => current + 1);
+  };
+
+
   const logout = () => {
     setSession(null);
     setScreen('home');
@@ -90,7 +99,7 @@ function App() {
     }
 
     if (screen === 'events') {
-      return <MyEvents token={session.access_token} />;
+      return <EventsPage key={visit} token={session.access_token} />;
     }
 
     // קריטריון 4: פריט שעדיין אין לו מסך מציג "בקרוב"
@@ -129,7 +138,7 @@ function App() {
       <NavBar
         screens={SCREENS}
         currentScreen={screen}
-        onSelect={setScreen}
+        onSelect={openScreen}
         token={session.access_token}
         user={session.user}
         onLogout={logout}

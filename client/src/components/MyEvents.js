@@ -6,7 +6,8 @@ import { fetchMyEvents } from '../api';
 
 
 // US 132 – מסך "האירועים שלי"
-function MyEvents({ token, onOpenEvent }) {
+// US 113 – כשמועבר onCreate, מוצג גם כפתור ליצירת אירוע
+function MyEvents({ token, onOpenEvent, onCreate }) {
   const [events, setEvents] = useState(null);
   const [error, setError] = useState('');
 
@@ -37,7 +38,20 @@ function MyEvents({ token, onOpenEvent }) {
     <section style={styles.wideCard}>
       <p style={styles.eyebrow}>הלוח שלי</p>
 
-      <h2 style={styles.sectionTitle}>האירועים שלי</h2>
+      <div style={styles.sectionHeader}>
+        <h2 style={{ ...styles.sectionTitle, margin: 0 }}>האירועים שלי</h2>
+
+        {/* US 113 קריטריון קבלה 1: בחירה באפשרות ליצירת אירוע */}
+        {onCreate && (
+          <button
+            type="button"
+            style={styles.smallPrimaryButton}
+            onClick={onCreate}
+          >
+            + אירוע חדש
+          </button>
+        )}
+      </div>
 
       <p style={styles.sectionSubtitle}>
         אירועים שאת מארגנת, ואירועים שאישרת אליהם הזמנה
