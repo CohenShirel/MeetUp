@@ -1,0 +1,84 @@
+"""כל הפניות לטבלת ההתראות (notifications).
+
+US 168 – שמירת התראה, רשימת ההתראות שלי וסימון כולן כנקראו.
+"""
+
+from typing import Optional
+
+import database
+from errors import DatabaseError
+
+
+# העמודות שמותר להחזיר מבסיס הנתונים
+NOTIFICATION_COLUMNS = "id, type, message, target_id, is_read, created_at"
+
+
+def notify(
+    user_id: str,
+    type: str,
+    message: str,
+    target_id: Optional[str] = None
+) -> None:
+    """שומר התראה חדשה למשתמשת. נקראת מנתיבים אחרים, אחרי הפעולה הראשית.
+
+    type הוא אחד מהערכים של models.NotificationType.
+    כישלון נרשם ללוג בלבד ואינו נזרק, כדי שהתראה שלא נשמרה
+    לא תכשיל את הפעולה הראשית (למשל שליחת בקשת חברות).
+    """
+
+    try:
+        (
+            database.get_client()
+            .table("notifications")
+            .insert({
+                "user_id": str(user_id),
+                "type": type,
+                "message": message,
+                "target_id": None if target_id is None else str(target_id),
+                "is_read": False
+            })
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to create notification: {error}")
+
+
+def list_for_user(user_id: str) -> list[dict]:
+    """כל ההתראות של המשתמשת, מהחדשה לישנה."""
+
+    try:
+        result = (
+            database.get_client()
+            .table("notifications")
+            .select(NOTIFICATION_COLUMNS)
+            .eq("user_id", str(user_id))
+            .order("created_at", desc=True)
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to list notifications: {error}")
+
+        raise DatabaseError("list_for_user failed") from error
+
+    return result.data or []
+
+
+def mark_all_read(user_id: str) -> None:
+    """מסמן כנקראו את כל ההתראות של המשתמשת שעוד לא נקראו."""
+
+    try:
+        (
+            database.get_client()
+            .table("notifications")
+            .update({"is_read": True})
+            .eq("user_id", str(user_id))
+            .eq("is_read", False)
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to mark notifications as read: {error}")
+
+        raise DatabaseError("mark_all_read failed") from error

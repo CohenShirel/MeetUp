@@ -283,3 +283,40 @@ CREATE INDEX IF NOT EXISTS idx_event_date_options_event_id
 alter table public.event_date_options enable row level security;
 
 grant select, insert, update, delete on public.event_date_options to service_role;
+
+
+-- ============================================================
+-- Task 258 / US 168: notifications – התראות למשתמשת
+-- user_id הוא bigint, כמו users.id ב-Supabase.
+-- target_id הוא text, כי הוא מצביע על אירוע, קבוצה או בקשת חברות.
+-- ============================================================
+
+create table if not exists public.notifications (
+    id          uuid        primary key default gen_random_uuid(),
+    user_id     bigint      not null references public.users (id) on delete cascade,
+    type        text        not null check (type in (
+                                'friend_request',
+                                'group_added',
+                                'event_invitation',
+                                'event_cancelled',
+                                'event_reminder'
+                            )),
+    message     text        not null,
+    target_id   text,
+    is_read     boolean     not null default false,
+    created_at  timestamptz not null default now()
+);
+
+-- רשימת ההתראות נשלפת לפי המשתמשת, מהחדשה לישנה
+create index if not exists notifications_user_created_idx
+    on public.notifications (user_id, created_at desc);
+
+-- תזכורת אחת בלבד לכל משתמשת בכל אירוע
+create unique index if not exists notifications_event_reminder_unique_idx
+    on public.notifications (user_id, target_id)
+    where type = 'event_reminder';
+
+-- אבטחה: הגישה לטבלה נעשית אך ורק דרך השרת
+alter table public.notifications enable row level security;
+
+grant select, insert, update, delete on public.notifications to service_role;

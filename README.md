@@ -97,6 +97,8 @@ docker compose down
 | `GET` | `/api/invitations/mine` | ההזמנות שלי שממתינות לאישור: שם האירוע ושם המארגנת בלבד (US 125) | כן |
 | `POST` | `/api/events/{event_id}/accept` | אישור ההזמנה שלי. מיד אחרי זה יש גישה לאירוע. בלי הזמנה, או אירוע מבוטל: 404 (US 125) | כן |
 | `GET` | `/api/me/groups` | הקבוצות שאני חברה בהן, עם התפקיד שלי (US 114) | כן |
+| `GET` | `/api/notifications` | ההתראות שלי, מהחדשה לישנה, ומספר אלה שלא נקראו (`unread_count`) (US 168) | כן |
+| `POST` | `/api/notifications/read-all` | סימון כל ההתראות שלי כנקראו (US 168) | כן |
 
 **בקרת גישה לאירוע (US 126):** כל נתיב חדש של אירוע משתמש ב-`Depends(get_accessible_event)` מ-`server/event_access.py` (מארגנת או מוזמנת שאישרה, אחרת 404), ולניהול ב-`require_organizer` (403).
 
