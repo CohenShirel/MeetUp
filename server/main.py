@@ -13,6 +13,7 @@ from routers import (
     invitations,
     my_events,
     my_groups,
+    notifications,
     users
 )
 
@@ -48,3 +49,4 @@ app.include_router(users.router)
 app.include_router(events.router)
 app.include_router(my_groups.router)
 app.include_router(invitations.router)
+app.include_router(notifications.router)

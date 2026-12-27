@@ -301,3 +301,41 @@ class InvitationAccepted(BaseModel):
 
     event_id: str
     status: InvitationStatus
+
+
+# ---------------------------------------------------------------------------
+# התראות (US 168)
+# ---------------------------------------------------------------------------
+
+# סוגי ההתראות, זהים ל-check של הטבלה ב-schema.sql
+NotificationType = Literal[
+    "friend_request",
+    "group_added",
+    "event_invitation",
+    "event_cancelled",
+    "event_reminder"
+]
+
+
+class Notification(BaseModel):
+    """US 168 – התראה אחת ברשימת ההתראות שלי."""
+
+    id: str
+    type: NotificationType
+    message: str
+    target_id: Optional[str] = None
+    is_read: bool
+    created_at: str
+
+
+class NotificationList(BaseModel):
+    """US 168 – ההתראות שלי, מהחדשה לישנה, ומספר אלה שלא נקראו."""
+
+    unread_count: int
+    notifications: list[Notification]
+
+
+class NotificationsRead(BaseModel):
+    """US 168 – תשובה לסימון כל ההתראות כנקראו."""
+
+    unread_count: int
