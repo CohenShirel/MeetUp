@@ -85,6 +85,41 @@ def event_by_id(event_id: str) -> Optional[dict]:
     return result.data[0]
 
 
+def active_events_of(user_id: str) -> list:
+    """US 168 – האירועים הפעילים שאני מארגנת או שאישרתי את ההזמנה אליהם.
+
+    ההתראות נטענות בכל מעבר מסך, ולכן האירועים נשלפים כאן בשאילתה אחת
+    ולא אחד-אחד כמו ב-my_events.
+    """
+
+    events = {
+        str(event["id"]): event for event in events_organized_by(user_id)
+    }
+    accepted_ids = accepted_event_ids(user_id)
+
+    if accepted_ids:
+        try:
+            result = (
+                _client()
+                .table("events")
+                .select(EVENT_COLUMNS)
+                .in_("id", [str(event_id) for event_id in accepted_ids])
+                .execute()
+            )
+
+        except Exception as error:
+            print(f"Failed to load accepted events: {error}")
+
+            raise DatabaseError("active_events_of failed") from error
+
+        for event in result.data or []:
+            events[str(event["id"])] = event
+
+    return [
+        event for event in events.values() if event.get("status") == "active"
+    ]
+
+
 def my_events(user_id: str) -> list:
     """מחזיר את רשימת האירועים של המשתמשת, ממוינת מהחדש לישן."""
 

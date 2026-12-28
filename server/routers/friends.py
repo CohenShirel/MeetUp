@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 import database
+import notification_repository
 import user_repository
 from errors import DatabaseError
 from security import get_current_user
@@ -69,7 +70,18 @@ def send_friend_request(
         )
         if not result.data:
             raise HTTPException(status_code=500, detail="שמירת הבקשה נכשלה")
-        return result.data[0]
+
+        friend_request = result.data[0]
+
+        # US 168: התראה למקבלת הבקשה
+        notification_repository.notify(
+            user_id=receiver_id,
+            type="friend_request",
+            message=f"בקשת חברות חדשה מאת {current_user['full_name']}",
+            target_id=friend_request["id"],
+        )
+
+        return friend_request
 
     except HTTPException:
         raise

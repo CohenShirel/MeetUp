@@ -12,6 +12,9 @@ from errors import DatabaseError
 # העמודות שמותר להחזיר מבסיס הנתונים
 NOTIFICATION_COLUMNS = "id, type, message, target_id, is_read, created_at"
 
+# קוד השגיאה של Postgres להפרת unique
+UNIQUE_VIOLATION = "23505"
+
 
 def notify(
     user_id: str,
@@ -41,6 +44,10 @@ def notify(
         )
 
     except Exception as error:
+        # תזכורת לאותו אירוע כבר נשמרה בטעינה מקבילה: אין מה לתקן
+        if getattr(error, "code", None) == UNIQUE_VIOLATION:
+            return
+
         print(f"Failed to create notification: {error}")
 
 
