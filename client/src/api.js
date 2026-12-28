@@ -262,3 +262,15 @@ export function acceptInvitation(eventId, token) {
     token
   });
 }
+
+
+// US 168 – ההתראות שלי, מהחדשה לישנה, ומספר אלה שלא נקראו
+export function fetchNotifications(token) {
+  return request('/api/notifications', { token });
+}
+
+
+// US 168 – סימון כל ההתראות שלי כנקראו
+export function markAllNotificationsRead(token) {
+  return request('/api/notifications/read-all', { method: 'POST', token });
+}
