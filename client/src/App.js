@@ -1,15 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import styles from './styles';
-import { onUnauthorized } from './api';
+import {
+  fetchNotifications,
+  markAllNotificationsRead,
+  onUnauthorized
+} from './api';
 import { welcome } from './texts';
 import AuthScreen from './components/AuthScreen';
-import ComingSoon from './components/ComingSoon';
 import EventsPage from './components/EventsPage';
 import FriendsScreen from './components/FriendsScreen';
 import HomeScreen from './components/HomeScreen';
 import GroupsSection from './components/GroupsSection';
 import NavBar from './components/NavBar';
+import NotificationsScreen from './components/NotificationsScreen';
 import ProfileScreen from './components/ProfileScreen';
 
 
@@ -19,8 +23,16 @@ const SCREENS = [
   { key: 'groups', label: 'קבוצות' },
   { key: 'events', label: 'אירועים' },
   { key: 'friends', label: 'חברים' },
-  { key: 'notifications', label: 'התראות', comingSoon: true }
+  { key: 'notifications', label: 'התראות' }
 ];
+
+
+const NO_NOTIFICATIONS = {
+  items: [],
+  unreadCount: 0,
+  isLoading: true,
+  error: ''
+};
 
 
 function App() {
@@ -29,6 +41,10 @@ function App() {
   const [screen, setScreen] = useState('home');
   const [notice, setNotice] = useState('');
   const [visit, setVisit] = useState(0);
+  const [notifications, setNotifications] = useState(NO_NOTIFICATIONS);
+  const lastRequest = useRef(0);
+
+  const token = session?.access_token;
 
 
   // US 191 – כל בקשה שמוחזרת 401 מחזירה אותנו למסך הכניסה
@@ -41,6 +57,51 @@ function App() {
 
     return () => onUnauthorized(null);
   }, []);
+
+
+  // US 168 – ההתראות נטענות כאן, כי גם המסך וגם המונה שבסרגל מציגים אותן.
+  // תשובה של בקשה ישנה לא דורסת תשובה חדשה יותר.
+  const loadNotifications = useCallback(async () => {
+    lastRequest.current += 1;
+    const requestNumber = lastRequest.current;
+    let result;
+
+    try {
+      const data = await fetchNotifications(token);
+
+      result = {
+        items: data.notifications,
+        unreadCount: data.unread_count,
+        isLoading: false,
+        error: ''
+      };
+
+    } catch (requestError) {
+      result = { isLoading: false, error: requestError.message };
+    }
+
+    if (requestNumber === lastRequest.current) {
+      setNotifications((current) => ({ ...current, ...result }));
+    }
+  }, [token]);
+
+
+  // קריטריון 1 – המונה מתעדכן בכניסה למערכת ובכל מעבר בין מסכים
+  useEffect(() => {
+    if (token) {
+      loadNotifications();
+
+    } else {
+      lastRequest.current += 1;
+      setNotifications(NO_NOTIFICATIONS);
+    }
+  }, [token, screen, visit, loadNotifications]);
+
+
+  const handleMarkAllRead = async () => {
+    await markAllNotificationsRead(token);
+    await loadNotifications();
+  };
 
 
   const handleAuthenticated = (data) => {
@@ -102,12 +163,15 @@ function App() {
       return <EventsPage key={visit} token={session.access_token} />;
     }
 
-    // קריטריון 4: פריט שעדיין אין לו מסך מציג "בקרוב"
     if (screen === 'notifications') {
       return (
-        <ComingSoon
-          title="התראות"
-          description="מרכז ההתראות, כולל הודעות על ביטול אירוע"
+        <NotificationsScreen
+          key={visit}
+          notifications={notifications.items}
+          unreadCount={notifications.unreadCount}
+          isLoading={notifications.isLoading}
+          error={notifications.error}
+          onMarkAllRead={handleMarkAllRead}
         />
       );
     }
@@ -139,6 +203,7 @@ function App() {
         screens={SCREENS}
         currentScreen={screen}
         onSelect={openScreen}
+        unreadCount={notifications.unreadCount}
         token={session.access_token}
         user={session.user}
         onLogout={logout}
@@ -146,7 +211,9 @@ function App() {
       />
 
       <main style={styles.content}>
-        <p style={styles.tagline}>{session.message}</p>
+        {screen !== 'notifications' && (
+          <p style={styles.tagline}>{session.message}</p>
+        )}
 
         {renderScreen()}
       </main>
