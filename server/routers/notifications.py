@@ -5,6 +5,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 
+import event_reminders
 import notification_repository
 from errors import DatabaseError
 from models import NotificationList, NotificationsRead
@@ -22,6 +23,12 @@ def list_notifications(current_user: dict = Depends(get_current_user)):
         notifications = notification_repository.list_for_user(
             current_user["id"]
         )
+
+        # קריטריון 4: תזכורות לאירועים קרובים נוצרות בזמן טעינת ההתראות
+        if event_reminders.create_missing(current_user["id"], notifications):
+            notifications = notification_repository.list_for_user(
+                current_user["id"]
+            )
 
     except DatabaseError as error:
         raise HTTPException(

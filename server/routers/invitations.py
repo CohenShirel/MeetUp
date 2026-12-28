@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 import event_repository
 import invitation_repository
+import notification_repository
 import user_repository
 from errors import DatabaseError
 from event_access import (
@@ -104,6 +105,18 @@ def invite_user(
 
     except DatabaseError as error:
         raise database_error() from error
+
+    # US 168: התראה למוזמנת. רק שם האירוע ושם המארגנת, כי שאר הפרטים
+    # נפתחים אחרי האישור (US 125 קריטריון 6)
+    notification_repository.notify(
+        user_id=invited_user["id"],
+        type="event_invitation",
+        message=(
+            f"הוזמנת לאירוע \"{event['name']}\" "
+            f"על ידי {current_user['full_name']}"
+        ),
+        target_id=event["id"]
+    )
 
     return _to_invitee(invitation, invited_user)
 
