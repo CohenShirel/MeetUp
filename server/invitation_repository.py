@@ -1,6 +1,7 @@
 """כל הפניות לטבלת ההזמנות לאירוע (event_invitations).
 
-US 121 – הזמנה, US 125 – אישור, US 126 – מי שאישרה מקבלת גישה.
+US 121 – הזמנה, US 125 – אישור, US 126 – מי שאישרה מקבלת גישה,
+US 127 – הסרה.
 """
 
 from datetime import datetime, timezone
@@ -143,3 +144,24 @@ def accept(invitation_id: str) -> None:
         print(f"Failed to accept invitation: {error}")
 
         raise DatabaseError("accept failed") from error
+
+
+def delete(invitation_id: str) -> None:
+    """US 127 – מוחק הזמנה, ומאותו רגע אין דרכה גישה לאירוע.
+
+    מוחקים ולא מסמנים כ"הוסרה", כדי שהמארגנת תוכל להזמין שוב.
+    """
+
+    try:
+        (
+            database.get_client()
+            .table("event_invitations")
+            .delete()
+            .eq("id", str(invitation_id))
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to delete invitation: {error}")
+
+        raise DatabaseError("delete failed") from error

@@ -1,6 +1,6 @@
-"""הזמנות לאירוע: US 121 (הזמנת משתמשות רשומות), US 125 (אישור הזמנה)."""
+"""הזמנות לאירוע: US 121 (הזמנה), US 125 (אישור) ו-US 127 (הסרה)."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Path, status
 
 import event_repository
 import invitation_repository
@@ -153,6 +153,42 @@ def list_invitees(
         raise database_error() from error
 
     return invitees
+
+
+# ---------------------------------------------------------------------------
+# US 127 – הסרת מוזמנת מהאירוע
+# ---------------------------------------------------------------------------
+
+@router.delete(
+    "/events/{event_id}/invitations/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT
+)
+def remove_invitee(
+    event_id: str,
+    user_id: int = Path(gt=0, le=2**63 - 1),
+    current_user: dict = Depends(get_current_user)
+):
+    """המארגנת מסירה מוזמנת מהאירוע, גם אם היא כבר אישרה."""
+
+    # קריטריון 1: רק המארגנת. קריטריון 9: לא באירוע שבוטל
+    event = require_organizer(event_id, current_user)
+    require_active(event)
+
+    try:
+        invitation = invitation_repository.find(event["id"], str(user_id))
+
+        if invitation is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="המשתמשת לא נמצאת ברשימת המוזמנות"
+            )
+
+        # קריטריונים 3, 5–7: הגישה והרשימות נבדקות מול ההזמנה בכל בקשה,
+        # ולכן מחיקת ההזמנה שוללת אותן מיד
+        invitation_repository.delete(invitation["id"])
+
+    except DatabaseError as error:
+        raise database_error() from error
 
 
 # ---------------------------------------------------------------------------
