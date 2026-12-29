@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 
 import styles from '../styles';
 import EditGroupForm from './EditGroupForm';
+import GroupPreview from './GroupPreview';
 import {
   createGroup,
   fetchGroupDetails,
@@ -16,7 +17,7 @@ function isGroupAdmin(group, user) {
 }
 
 
-// סיפורי משתמש 97, 98, 100, 102, 105 – ניהול קבוצות
+// סיפורי משתמש 97, 98, 99, 100, 102, 105 – ניהול קבוצות
 function GroupsSection({ token, user }) {
   const [groups, setGroups] = useState([]);
   const [groupName, setGroupName] = useState('');
@@ -308,7 +309,18 @@ function GroupsSection({ token, user }) {
               </div>
             </div>
 
-            <button type="submit" style={styles.primaryButton}>
+            {/* US 99 – תצוגה מקדימה לפני היצירה */}
+            <GroupPreview
+              name={groupName}
+              description={groupDescription}
+              icon={groupIcon}
+              color={groupColor}
+            />
+
+            <button
+              type="submit"
+              style={{ ...styles.primaryButton, marginTop: '18px' }}
+            >
               יצירת קבוצה
             </button>
           </form>
