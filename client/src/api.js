@@ -230,6 +230,15 @@ export function updateEvent(eventId, changes, token) {
 }
 
 
+// US 116 – ביטול סופי של אירוע, עם התראה לכל המוזמנות (למארגנת בלבד)
+export function cancelEvent(eventId, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}/cancel`, {
+    method: 'POST',
+    token
+  });
+}
+
+
 // US 117 – מחיקת אירוע לצמיתות (למארגנת בלבד)
 export function deleteEvent(eventId, token) {
   return request(`/api/events/${encodeURIComponent(eventId)}`, {

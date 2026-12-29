@@ -34,6 +34,13 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
   };
 
 
+  // אחרי פעולה שהצליחה: האירוע המעודכן, בלי שגיאה מפעולה קודמת
+  const showEvent = (updatedEvent) => {
+    setEvent(updatedEvent);
+    setError(null);
+  };
+
+
   return (
     <section style={styles.wideCard}>
       {/* US 126 קריטריונים 3 ו-6: בלי גישה רואים רק שהאירוע לא נמצא, בלי שום פרט */}
@@ -113,9 +120,14 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
           </button>
         )}
 
-        {/* US 117 – מחיקה: רק למארגנת, גם לאירוע שבוטל. אחריה חוזרים לרשימה */}
+        {/* US 116, 117 – ביטול ומחיקה: רק למארגנת. אחרי מחיקה חוזרים לרשימה */}
         {event && event.is_organizer && (
-          <EventActions token={token} event={event} onDeleted={onBack} />
+          <EventActions
+            token={token}
+            event={event}
+            onCancelled={showEvent}
+            onDeleted={onBack}
+          />
         )}
 
         <button style={styles.ghostButton} type="button" onClick={onBack}>
