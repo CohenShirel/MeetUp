@@ -657,7 +657,14 @@ def test_us178_non_organizer_cannot_change_date_mode(
     response = client.patch(
         f"/api/events/{event_id}",
         headers=other_headers,
-        json={"date_mode": "poll"},
+        json={
+            "date_mode": "poll",
+            "poll_deadline": "2030-01-01T10:00:00Z",
+            "date_options": [
+                "2030-01-02T10:00:00Z",
+                "2030-01-03T10:00:00Z",
+            ],
+        },
     )
 
     assert response.status_code == 403
