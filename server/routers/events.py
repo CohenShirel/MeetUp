@@ -1,4 +1,4 @@
-"""סיפורי משתמש 113–119, 178, 179, 181: יצירה, צפייה, עריכה, מחיקה, מיקום, מועדים והצבעה בסקר."""
+"""סיפורי משתמש 113–119, 178, 179, 181: יצירה, צפייה, עריכה, ביטול, מחיקה, מיקום, מועדים והצבעה בסקר."""
 
 from datetime import datetime, timezone
 
@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 import event_repository
 import group_repository
+import invitation_repository
+import notification_repository
 import salutation
 from errors import DatabaseError
 from event_access import (
@@ -277,6 +279,55 @@ def update_event(
         raise database_error() from error
 
     return _to_details(updated, current_user, groups, options, poll_options)
+
+
+# ---------------------------------------------------------------------------
+# US 116 – ביטול אירוע
+# ---------------------------------------------------------------------------
+
+@router.post("/{event_id}/cancel", response_model=EventDetails)
+def cancel_event(
+    event_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """מבטל אירוע פעיל ומודיע לכל המוזמנות. הביטול סופי."""
+
+    # קריטריון 1: רק המארגנת
+    event = require_organizer(event_id, current_user)
+
+    try:
+        # המוזמנות נשלפות לפני הביטול: אם השליפה נכשלת האירוע נשאר פעיל
+        # ואפשר לנסות שוב, במקום אירוע מבוטל שאף אחת לא יודעת עליו
+        invitations = invitation_repository.list_by_event(event["id"])
+
+        # קריטריון 2: המצב משתנה ל"מבוטל". מכאן event_access ורשימת
+        # האירועים מסתירים אותו מהמוזמנות (4, 6) וחוסמים עריכה (7)
+        cancelled = event_repository.cancel_event(event["id"])
+
+    except DatabaseError as error:
+        raise database_error() from error
+
+    # קריטריון 8: הביטול סופי, ולכן אירוע שכבר בוטל לא מבוטל שוב
+    if cancelled is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="האירוע כבר בוטל"
+        )
+
+    # קריטריון 5: כל המוזמנות, גם מי שעוד לא אישרה (US 168)
+    for invitation in invitations:
+        notification_repository.notify(
+            user_id=invitation["user_id"],
+            type="event_cancelled",
+            message=(
+                f"האירוע \"{event['name']}\" "
+                f"בוטל על ידי {current_user['full_name']}"
+            ),
+            target_id=event["id"]
+        )
+
+    # קריטריון 3: המארגנת ממשיכה לראות את האירוע, עכשיו כמבוטל
+    return get_event(event["id"], current_user)
 
 
 # ---------------------------------------------------------------------------
