@@ -927,6 +927,82 @@ def test_us127_ac9_cannot_remove_after_cancel(
     ]
 
 
+def _create_poll_with_votes(client, auth_headers, guest_headers):
+    """אירוע עם סקר, שהמארגנת והמוזמנת הצביעו בו לאותו מועד."""
+
+    event_id = _create_event(
+        client,
+        auth_headers,
+        date_mode="poll",
+        poll_deadline="2030-01-01T10:00:00Z",
+        date_options=["2030-01-02T10:00:00Z", "2030-01-03T10:00:00Z"]
+    )
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    _accept(client, guest_headers, event_id)
+
+    event = client.get(f"/api/events/{event_id}", headers=auth_headers).json()
+    option_id = event["poll_options"][0]["id"]
+
+    for headers in (auth_headers, guest_headers):
+        client.put(
+            f"/api/events/{event_id}/votes",
+            json={"option_ids": [option_id]},
+            headers=headers
+        )
+
+    assert _vote_counts(client, auth_headers, event_id) == [2, 0]
+
+    return event_id
+
+
+def _vote_counts(client, headers, event_id):
+    event = client.get(f"/api/events/{event_id}", headers=headers).json()
+
+    return [option["vote_count"] for option in event["poll_options"]]
+
+
+def test_us127_removed_invitee_votes_are_deleted(
+    client, auth_headers, guest_headers
+):
+    """ההצבעות של מי שהוסרה לא נספרות יותר, ושל האחרות נשארות."""
+
+    event_id = _create_poll_with_votes(client, auth_headers, guest_headers)
+
+    _remove(client, auth_headers, event_id, _user_id(client, guest_headers))
+
+    assert _vote_counts(client, auth_headers, event_id) == [1, 0]
+
+
+def test_us127_failed_removal_can_be_repeated(
+    client, auth_headers, guest_headers, monkeypatch
+):
+    """כישלון במחיקת ההצבעות משאיר את המוזמנת ברשימה, ואפשר להסיר שוב."""
+
+    import event_repository
+    from errors import DatabaseError
+
+    event_id = _create_poll_with_votes(client, auth_headers, guest_headers)
+    guest_id = _user_id(client, guest_headers)
+
+    def fail(*_args):
+        raise DatabaseError("replace_user_votes failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(event_repository, "replace_user_votes", fail)
+
+        assert _remove(
+            client, auth_headers, event_id, guest_id
+        ).status_code == 500
+
+    assert _invitee_emails(client, auth_headers, event_id) == [
+        "yael@example.com"
+    ]
+    assert _remove(
+        client, auth_headers, event_id, guest_id
+    ).status_code == 204
+    assert _vote_counts(client, auth_headers, event_id) == [1, 0]
+
+
 def test_us127_remove_twice_returns_404(
     client, auth_headers, guest_headers, event_id
 ):
