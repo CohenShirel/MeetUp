@@ -9,8 +9,11 @@ import { createEvent, fetchEvent, updateEvent } from '../api';
 
 // US 113–117, 125 – מסך האירועים: מעבר בין הרשימה, טופס היצירה ועמוד האירוע.
 // המסך הנוכחי נשמר ב-state אחד, בלי ספריית ניתוב.
-function EventsPage({ token }) {
-  const [view, setView] = useState({ name: 'list' });
+// US 169 – כשמגיעים מהתראה על אירוע, עמוד האירוע נפתח מיד.
+function EventsPage({ token, openEventId }) {
+  const [view, setView] = useState(
+    openEventId ? { name: 'event', eventId: openEventId } : { name: 'list' }
+  );
 
 
   const showList = () => setView({ name: 'list' });

@@ -18,7 +18,8 @@ function isGroupAdmin(group, user) {
 
 
 // סיפורי משתמש 97, 98, 99, 100, 102, 105 – ניהול קבוצות
-function GroupsSection({ token, user }) {
+// US 169 – כשמגיעים מהתראה על צירוף לקבוצה, הקבוצה נפתחת מיד
+function GroupsSection({ token, user, openGroupId }) {
   const [groups, setGroups] = useState([]);
   const [groupName, setGroupName] = useState('');
   const [groupDescription, setGroupDescription] = useState('');
@@ -39,6 +40,15 @@ function GroupsSection({ token, user }) {
       .then((data) => {
         if (isMounted) {
           setGroups(data);
+
+          // US 169 קריטריון 2 – פתיחת הקבוצה שההתראה מצביעה עליה
+          const target = (data || []).find(
+            (group) => String(group.id) === String(openGroupId)
+          );
+
+          if (target) {
+            setSelectedGroup(target);
+          }
         }
       })
       .catch((error) => {
@@ -50,7 +60,7 @@ function GroupsSection({ token, user }) {
     return () => {
       isMounted = false;
     };
-  }, [user.id, token]);
+  }, [user.id, token, openGroupId]);
 
   // US 97 – יצירת קבוצה חדשה
   const handleCreateGroup = async (event) => {
