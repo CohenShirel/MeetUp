@@ -4,7 +4,19 @@ import styles from '../styles';
 import GroupPicker from './GroupPicker';
 
 
-const toLocalInput = (value) => (value ? String(value).slice(0, 16) : '');
+const toLocalInput = (value) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (num) => String(num).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
+const toIsoWithTimezone = (value) => {
+  if (!value) return '';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString();
+};
 
 // US 113 – טופס אירוע: שם ותיאור חובה.
 // US 114 – כשמועבר groupsToken (ביצירה), מוצגת גם בחירת קבוצות.
@@ -76,14 +88,14 @@ function EventForm({
 
       if (dateMode === 'fixed') {
         if (fixedDatetime) {
-          details.fixed_datetime = fixedDatetime;
+          details.fixed_datetime = toIsoWithTimezone(fixedDatetime);
         }
       } else {
         if (pollDeadline) {
-          details.poll_deadline = pollDeadline;
+          details.poll_deadline = toIsoWithTimezone(pollDeadline);
         }
         const cleanedOptions = pollOptions
-          .map((opt) => opt.trim())
+          .map((opt) => toIsoWithTimezone(opt.trim()))
           .filter(Boolean);
         if (cleanedOptions.length > 0) {
           details.date_options = cleanedOptions;

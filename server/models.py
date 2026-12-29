@@ -1,6 +1,7 @@
 """מבני המידע שעוברים בין הלקוח לשרת."""
 
 from typing import Annotated, Literal, Optional
+from datetime import datetime, timezone
 
 from pydantic import (
     BaseModel,
@@ -167,6 +168,28 @@ EventStatus = Literal["active", "cancelled"]
 DateMode = Literal["fixed", "poll"]
 
 
+def _parse_iso_datetime(value: str) -> datetime:
+    """מפרש מחרוזת ISO (כולל סיומת Z) ל-datetime עם אזור זמן."""
+    normalized = value.strip()
+    if normalized.endswith(("Z", "z")):
+        normalized = normalized[:-1] + "+00:00"
+    parsed = datetime.fromisoformat(normalized)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def _validate_future_deadline(value: str) -> None:
+    """מוודא שדד-ליין להצבעה הוא תאריך תקין ועתידי."""
+    try:
+        parsed = _parse_iso_datetime(value)
+    except ValueError as exc:
+        raise ValueError("דד-ליין להצבעה אינו בפורמט תאריך תקין") from exc
+
+    if parsed <= datetime.now(timezone.utc):
+        raise ValueError("דד-ליין להצבעה חייב להיות בעתיד")
+
+
 class EventCreateRequest(BaseModel):
     """US 113–114, 118–119, 178, 181 – יצירת אירוע."""
 
@@ -192,10 +215,15 @@ class EventCreateRequest(BaseModel):
             self.location = None
 
         if self.date_mode == "poll":
-            if len(self.date_options) < 2:
+            cleaned_options = [
+                opt.strip() for opt in self.date_options if opt and opt.strip()
+            ]
+            if len(cleaned_options) < 2:
                 raise ValueError("בסקר תאריכים יש להזין לפחות 2 מועדים")
-            if not self.poll_deadline:
+            self.date_options = cleaned_options
+            if not self.poll_deadline or not self.poll_deadline.strip():
                 raise ValueError("בסקר תאריכים חובה לבחור דד-ליין להצבעה")
+            _validate_future_deadline(self.poll_deadline)
 
         return self
 
@@ -216,9 +244,33 @@ class EventUpdateRequest(BaseModel):
     def validate_update(self):
         if self.location_tbd is True:
             self.location = None
-        if self.date_mode == "poll" and self.date_options is not None:
-            if len(self.date_options) < 2:
+
+        if self.date_mode == "poll":
+            cleaned_options = [
+                opt.strip()
+                for opt in (self.date_options or [])
+                if opt and opt.strip()
+            ]
+            if len(cleaned_options) < 2:
                 raise ValueError("בסקר תאריכים יש להזין לפחות 2 מועדים")
+            self.date_options = cleaned_options
+            if not self.poll_deadline or not self.poll_deadline.strip():
+                raise ValueError("בסקר תאריכים חובה לבחור דד-ליין להצבעה")
+        elif self.date_mode != "fixed" and self.date_options is not None:
+            cleaned_options = [
+                opt.strip() for opt in self.date_options if opt and opt.strip()
+            ]
+            if len(cleaned_options) < 2:
+                raise ValueError("בסקר תאריכים יש להזין לפחות 2 מועדים")
+            self.date_options = cleaned_options
+
+        if (
+            self.date_mode != "fixed"
+            and self.poll_deadline is not None
+            and self.poll_deadline.strip()
+        ):
+            _validate_future_deadline(self.poll_deadline)
+
         return self
 
 
