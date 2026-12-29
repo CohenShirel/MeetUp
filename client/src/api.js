@@ -249,6 +249,15 @@ export function fetchEventInvitees(eventId, token) {
 }
 
 
+// US 127 – הסרת מוזמנת מהאירוע (למארגנת בלבד). הגישה שלה נשללת מיד
+export function removeInvitee(eventId, userId, token) {
+  return request(
+    `/api/events/${encodeURIComponent(eventId)}/invitations/${encodeURIComponent(userId)}`,
+    { method: 'DELETE', token }
+  );
+}
+
+
 // US 125 – ההזמנות שלי שממתינות לאישור
 export function fetchMyInvitations(token) {
   return request('/api/invitations/mine', { token });
