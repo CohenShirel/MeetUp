@@ -263,14 +263,15 @@ def test_card_shows_date_and_location_when_they_are_set(
     fake_database,
     organizer
 ):
-    """קריטריונים 5 ו-7: מועד ומיקום מוצגים ברגע שנקבעו."""
+    """קריטריונים 5 ו-7: מועד סופי ומיקום מוצגים ברגע שנקבעו."""
 
     fake_database.table("events").insert({
         "name": "פיקניק",
         "description": "פיקניק בפארק",
         "organizer_id": organizer["id"],
         "status": "active",
-        "scheduled_at": "2027-01-10T18:00:00+02:00",
+        "date_mode": "fixed",
+        "fixed_datetime": "2027-01-10T18:00:00+02:00",
         "location": "פארק הירקון"
     }).execute()
 
@@ -281,6 +282,82 @@ def test_card_shows_date_and_location_when_they_are_set(
 
     assert card["scheduled_at"].startswith("2027-01-10")
     assert card["location"] == "פארק הירקון"
+
+
+def test_card_shows_the_poll_while_it_is_open(
+    client,
+    fake_database,
+    organizer
+):
+    """קריטריון 6: כשיש סקר מועדים פתוח, מצב הסקר מוצג ואין עדיין מועד."""
+
+    fake_database.table("events").insert({
+        "name": "ערב משחקים",
+        "description": "בוחרות מועד",
+        "organizer_id": organizer["id"],
+        "status": "active",
+        "date_mode": "poll",
+        "poll_deadline": "2027-01-01T12:00:00+02:00",
+        "fixed_datetime": "2027-01-10T18:00:00+02:00"
+    }).execute()
+
+    card = client.get(
+        "/api/me/events",
+        headers=organizer["headers"]
+    ).json()[0]
+
+    assert card["scheduled_at"] is None
+    assert card["poll_status"] == "פתוח להצבעה"
+
+
+def test_card_shows_the_date_once_the_poll_is_closed(
+    client,
+    fake_database,
+    organizer
+):
+    """קריטריון 5: משנסגר הסקר, המועד שנבחר הוא המועד הסופי של האירוע."""
+
+    fake_database.table("events").insert({
+        "name": "ערב משחקים",
+        "description": "המועד נבחר",
+        "organizer_id": organizer["id"],
+        "status": "active",
+        "date_mode": "poll",
+        "poll_closed_at": "2026-12-01T10:00:00+02:00",
+        "fixed_datetime": "2027-01-10T18:00:00+02:00"
+    }).execute()
+
+    card = client.get(
+        "/api/me/events",
+        headers=organizer["headers"]
+    ).json()[0]
+
+    assert card["scheduled_at"].startswith("2027-01-10")
+    assert card["poll_status"] is None
+
+
+def test_card_hides_a_location_that_was_not_decided(
+    client,
+    fake_database,
+    organizer
+):
+    """קריטריון 8: מיקום שסומן כטרם נקבע אינו מוצג על הכרטיס."""
+
+    fake_database.table("events").insert({
+        "name": "מפגש",
+        "description": "המיקום טרם נקבע",
+        "organizer_id": organizer["id"],
+        "status": "active",
+        "location": "ייקבע בהמשך",
+        "location_tbd": True
+    }).execute()
+
+    card = client.get(
+        "/api/me/events",
+        headers=organizer["headers"]
+    ).json()[0]
+
+    assert card["location"] is None
 
 
 def test_card_shows_the_cost_when_it_was_set(

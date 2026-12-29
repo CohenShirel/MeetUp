@@ -5,6 +5,7 @@
 מוסתר ממוזמנות אך נשאר אצל המארגנת.
 """
 
+from datetime import datetime, timezone
 from typing import Optional
 
 import database
@@ -14,6 +15,57 @@ from errors import DatabaseError
 # נבחרות כל העמודות, כדי שפרטים שסיפורי משתמש אחרים מוסיפים
 # לטבלה (מועד, מיקום, סקר) יגיעו לכרטיס בלי לשנות את הקוד כאן.
 EVENT_COLUMNS = "*"
+
+
+def parse_moment(value) -> Optional[datetime]:
+    """מפרש תאריך מבסיס הנתונים ל-datetime עם אזור זמן, או None."""
+
+    if not value:
+        return None
+
+    try:
+        moment = datetime.fromisoformat(str(value))
+
+    except ValueError:
+        print(f"Ignoring an invalid date: {value}")
+
+        return None
+
+    # מועד בלי אזור זמן נחשב UTC, כמו ש-Postgres שומר אותו
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+
+    return moment
+
+
+def final_datetime(event: dict) -> Optional[datetime]:
+    """המועד הסופי של האירוע, או None אם עדיין לא נקבע לו מועד.
+
+    המועד סופי כשהאירוע נקבע למועד יחיד, או כשסקר המועדים נסגר.
+    אירוע שנמצא בשלב סקר שטרם נסגר נחשב לאירוע ללא מועד סופי,
+    בהתאם לקריטריון 4 של סיפור משתמש 135.
+    """
+
+    is_final = event.get("date_mode") == "fixed" or event.get("poll_closed_at")
+
+    if not is_final:
+        return None
+
+    return parse_moment(event.get("fixed_datetime"))
+
+
+def poll_state(event: dict) -> Optional[str]:
+    """מצב סקר המועדים להצגה על הכרטיס, או None כשאין סקר פתוח."""
+
+    if event.get("date_mode") != "poll" or event.get("poll_closed_at"):
+        return None
+
+    deadline = parse_moment(event.get("poll_deadline"))
+
+    if deadline and deadline <= datetime.now(timezone.utc):
+        return "ההצבעה הסתיימה"
+
+    return "פתוח להצבעה"
 
 
 def _client():
@@ -262,13 +314,17 @@ def card_details(event: dict) -> dict:
     details["invitee_count"] = invitee_count(event_id)
     details["group_names"] = event_group_names(event_id)
 
-    # הערכים הבאים נוספים לטבלה בסיפורי המשתמש של הגדרת האירוע,
-    # ולכן הם נקראים כאן בזהירות ומוצגים רק אם כבר נקבעו.
-    details["scheduled_at"] = (
-        str(event["scheduled_at"]) if event.get("scheduled_at") else None
+    # קריטריון 5: רק מועד סופי מוצג. אירוע בשלב סקר נחשב ללא מועד
+    moment = final_datetime(event)
+    details["scheduled_at"] = moment.isoformat() if moment else None
+
+    # קריטריון 7: מיקום שנקבע. מיקום שטרם נקבע אינו מוצג
+    details["location"] = (
+        None if event.get("location_tbd") else (event.get("location") or None)
     )
-    details["location"] = event.get("location") or None
-    details["poll_status"] = event.get("poll_status") or None
+
+    # קריטריון 6: מצב הסקר, כל עוד הסקר פתוח
+    details["poll_status"] = poll_state(event)
 
     # קריטריון 10: עלות האירוע מוצגת גם כשפעילות התשלומים כבויה
     cost = event.get("cost")
