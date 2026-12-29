@@ -320,3 +320,30 @@ create unique index if not exists notifications_event_reminder_unique_idx
 alter table public.notifications enable row level security;
 
 grant select, insert, update, delete on public.notifications to service_role;
+
+-- ============================================================
+-- Task 267 / US 179: סגירת סקר וטבלת הצבעות למועדים
+-- ============================================================
+
+alter table public.events
+    add column if not exists poll_closed_at timestamptz;
+
+create table if not exists public.event_date_votes (
+    id          uuid        primary key default gen_random_uuid(),
+    event_id    uuid        not null references public.events (id) on delete cascade,
+    option_id   uuid        not null references public.event_date_options (id) on delete cascade,
+    user_id     bigint      not null references public.users (id) on delete cascade,
+    created_at  timestamptz not null default now(),
+    unique (option_id, user_id)
+);
+
+create index if not exists idx_event_date_votes_event_id
+    on public.event_date_votes (event_id);
+
+create index if not exists idx_event_date_votes_option_id
+    on public.event_date_votes (option_id);
+
+-- אבטחה: הגישה לטבלה נעשית אך ורק דרך השרת
+alter table public.event_date_votes enable row level security;
+
+grant select, insert, update, delete on public.event_date_votes to service_role;
