@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 
 import styles from '../styles';
 import { updateGroup } from '../api';
+import GroupPreview from './GroupPreview';
 
 
 const ICON_OPTIONS = [
@@ -143,23 +144,12 @@ function EditGroupForm({ group, token, onSaved, onCancel }) {
       </div>
 
       {/* קריטריון 5 – תצוגה מקדימה לפני השמירה */}
-      <p style={{ ...styles.label, marginTop: '6px' }}>תצוגה מקדימה</p>
-
-      <div
-        aria-label="תצוגה מקדימה של הקבוצה"
-        style={{ ...formStyles.preview, borderRight: `6px solid ${color}` }}
-      >
-        <div style={{ ...formStyles.previewIcon, background: color }}>
-          {icon}
-        </div>
-
-        <div style={{ minWidth: 0 }}>
-          <strong>{name.trim() || 'שם הקבוצה'}</strong>
-          <p style={{ ...styles.muted, margin: '4px 0 0' }}>
-            {description.trim() || 'אין תיאור לקבוצה'}
-          </p>
-        </div>
-      </div>
+      <GroupPreview
+        name={name}
+        description={description}
+        icon={icon}
+        color={color}
+      />
 
       {error && (
         <p aria-live="polite" style={styles.errorText}>{error}</p>
@@ -198,27 +188,6 @@ const formStyles = {
     marginTop: '16px',
     paddingTop: '14px',
     borderTop: '1px solid #ecedf5'
-  },
-
-  preview: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '12px',
-    padding: '14px',
-    background: '#ffffff',
-    borderRadius: '12px',
-    border: '1px solid #e3e5f0'
-  },
-
-  previewIcon: {
-    width: '44px',
-    height: '44px',
-    borderRadius: '12px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    fontSize: '22px',
-    flexShrink: 0
   }
 };
 
