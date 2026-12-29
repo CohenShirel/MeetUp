@@ -274,3 +274,12 @@ export function fetchNotifications(token) {
 export function markAllNotificationsRead(token) {
   return request('/api/notifications/read-all', { method: 'POST', token });
 }
+
+
+// US 169 – סימון התראה אחת כנקראה, בלחיצה עליה
+export function markNotificationRead(notificationId, token) {
+  return request(`/api/notifications/${notificationId}/read`, {
+    method: 'POST',
+    token
+  });
+}

@@ -4,6 +4,7 @@ import styles from './styles';
 import {
   fetchNotifications,
   markAllNotificationsRead,
+  markNotificationRead,
   onUnauthorized
 } from './api';
 import { welcome } from './texts';
@@ -36,6 +37,32 @@ const NO_NOTIFICATIONS = {
 };
 
 
+// US 169 קריטריון 2 – מסך היעד של כל סוג התראה.
+// התראה על אירוע שבוטל אינה מובילה לשום מקום, ולכן המשתמשת
+// נשארת במסך ההתראות.
+function destinationOf(notification) {
+  const targetId = notification.target_id;
+
+  if (notification.type === 'friend_request') {
+    return { screen: 'friends' };
+  }
+
+  if (notification.type === 'group_added' && targetId) {
+    return { screen: 'groups', groupId: targetId };
+  }
+
+  const isEvent =
+    notification.type === 'event_invitation' ||
+    notification.type === 'event_reminder';
+
+  if (isEvent && targetId) {
+    return { screen: 'events', eventId: targetId };
+  }
+
+  return null;
+}
+
+
 // מסכים עם כותרת משלהם, שבהם לא מוצגת שורת הברכה
 const SCREENS_WITHOUT_TAGLINE = ['notifications', 'friends'];
 
@@ -62,6 +89,9 @@ function App() {
   const [notice, setNotice] = useState('');
   const [visit, setVisit] = useState(0);
   const [notifications, setNotifications] = useState(NO_NOTIFICATIONS);
+
+  // US 169 – היעד שנפתח בעקבות לחיצה על התראה
+  const [target, setTarget] = useState(null);
   const lastRequest = useRef(0);
 
   const token = session?.access_token;
@@ -124,6 +154,33 @@ function App() {
   };
 
 
+  // US 169 קריטריון 1 – לחיצה על התראה מסמנת אותה כנקראה,
+  // והמונה מתעדכן מהשרת. קריטריון 2 – ואז נפתח מסך היעד.
+  const handleOpenNotification = async (notification) => {
+    if (!notification.is_read) {
+      try {
+        await markNotificationRead(notification.id, token);
+
+      } catch (requestError) {
+        // ההתראה נשארת כפי שהיא, והמעבר למסך היעד עדיין מתבצע
+        console.error(requestError);
+      }
+    }
+
+    await loadNotifications();
+
+    const destination = destinationOf(notification);
+
+    if (!destination) {
+      return;
+    }
+
+    setTarget(destination);
+    setScreen(destination.screen);
+    setVisit((current) => current + 1);
+  };
+
+
   const handleAuthenticated = (data) => {
     setNotice('');
     setScreen('home');
@@ -152,6 +209,8 @@ function App() {
   // לחיצה בתפריט פותחת את המסך מההתחלה, גם אם כבר נמצאים בו
   // (למשל "אירועים" מתוך עמוד אירוע מחזירה לרשימה)
   const openScreen = (key) => {
+    // US 169 – מעבר יזום בתפריט אינו ממשיך ליעד של התראה קודמת
+    setTarget(null);
     setScreen(key);
     setVisit((current) => current + 1);
   };
@@ -180,7 +239,13 @@ function App() {
     }
 
     if (screen === 'events') {
-      return <EventsPage key={visit} token={session.access_token} />;
+      return (
+        <EventsPage
+          key={visit}
+          token={session.access_token}
+          openEventId={target?.screen === 'events' ? target.eventId : null}
+        />
+      );
     }
 
     if (screen === 'notifications') {
@@ -192,12 +257,20 @@ function App() {
           isLoading={notifications.isLoading}
           error={notifications.error}
           onMarkAllRead={handleMarkAllRead}
+          onOpenNotification={handleOpenNotification}
         />
       );
     }
 
     if (screen === 'groups') {
-      return <GroupsSection token={session.access_token} user={session.user} />;
+      return (
+        <GroupsSection
+          key={visit}
+          token={session.access_token}
+          user={session.user}
+          openGroupId={target?.screen === 'groups' ? target.groupId : null}
+        />
+      );
     }
 
     if (screen === 'friends') {
