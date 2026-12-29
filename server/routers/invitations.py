@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 import event_repository
 import invitation_repository
 import notification_repository
+import salutation
 import user_repository
 from errors import DatabaseError
 from event_access import (
@@ -84,7 +85,11 @@ def invite_user(
         if is_organizer(event, invited_user):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="את המארגנת של האירוע, אין צורך להזמין אותך"
+                detail=salutation.pick(
+                    current_user.get("salutation"),
+                    "את המארגנת של האירוע, אין צורך להזמין אותך",
+                    "אתה המארגן של האירוע, אין צורך להזמין אותך"
+                )
             )
 
         # קריטריון 3: כל מוזמנת מופיעה ברשימה פעם אחת בלבד

@@ -10,7 +10,10 @@ import { createEvent, fetchEvent, updateEvent } from '../api';
 // US 113–117, 125 – מסך האירועים: מעבר בין הרשימה, טופס היצירה ועמוד האירוע.
 // המסך הנוכחי נשמר ב-state אחד, בלי ספריית ניתוב.
 // US 169 – כשמגיעים מהתראה על אירוע, עמוד האירוע נפתח מיד.
-function EventsPage({ token, openEventId }) {
+// US 91 – לשון הפנייה מגיעה מ-App ומשמשת את כל המסכים שמתחת
+function EventsPage({ token, user, openEventId }) {
+  const salutation = user?.salutation;
+
   const [view, setView] = useState(
     openEventId ? { name: 'event', eventId: openEventId } : { name: 'list' }
   );
@@ -67,6 +70,7 @@ function EventsPage({ token, openEventId }) {
     return (
       <EventDetails
         token={token}
+        salutation={salutation}
         eventId={view.eventId}
         onBack={showList}
         onEdit={openEdit}
@@ -77,10 +81,15 @@ function EventsPage({ token, openEventId }) {
   return (
     <>
       {/* US 125 – הזמנות שממתינות לאישור. אחרי האישור עוברים לעמוד האירוע */}
-      <MyInvitations token={token} onAccepted={showEvent} />
+      <MyInvitations
+        token={token}
+        salutation={salutation}
+        onAccepted={showEvent}
+      />
 
       <MyEvents
         token={token}
+        salutation={salutation}
         onCreate={() => setView({ name: 'create' })}
         onOpenEvent={showEvent}
       />

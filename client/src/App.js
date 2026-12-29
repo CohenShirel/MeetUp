@@ -243,6 +243,7 @@ function App() {
         <EventsPage
           key={visit}
           token={session.access_token}
+          user={session.user}
           openEventId={target?.screen === 'events' ? target.eventId : null}
         />
       );

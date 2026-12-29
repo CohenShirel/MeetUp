@@ -31,3 +31,10 @@ export function welcome(salutation, fullName) {
 export function youCan(salutation) {
   return salutation === 'male' ? 'אתה יכול' : 'את יכולה';
 }
+
+
+// US 91 קריטריון 3 – בוחר את הניסוח שמתאים ללשון הפנייה שנבחרה.
+// ברירת המחדל היא לשון נקבה, כמו בשרת.
+export function pick(salutation, female, male) {
+  return salutation === 'male' ? male : female;
+}

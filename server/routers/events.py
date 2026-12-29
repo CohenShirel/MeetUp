@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 import event_repository
 import group_repository
+import salutation
 from errors import DatabaseError
 from event_access import (
     database_error,
@@ -155,7 +156,11 @@ def create_event(
         if any(gid not in my_group_ids for gid in group_ids):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="אפשר לשייך אירוע רק לקבוצות שאת חברה בהן"
+                detail=salutation.pick(
+                    current_user.get("salutation"),
+                    "אפשר לשייך אירוע רק לקבוצות שאת חברה בהן",
+                    "אפשר לשייך אירוע רק לקבוצות שאתה חבר בהן"
+                )
             )
 
         event = event_repository.create_event(

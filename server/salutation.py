@@ -42,3 +42,12 @@ def welcome(user_salutation: str, full_name: str) -> str:
         return f"{greeting} ל-MeetUp, {first_name}"
 
     return f"{greeting} ל-MeetUp"
+
+
+def pick(user_salutation: str, female: str, male: str) -> str:
+    """US 91 – בוחר את הניסוח שמתאים ללשון הפנייה שנבחרה.
+
+    ברירת המחדל היא לשון נקבה, כמו בשאר המודול.
+    """
+
+    return male if user_salutation == "male" else female
