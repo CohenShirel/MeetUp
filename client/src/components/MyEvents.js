@@ -7,9 +7,11 @@ import { fetchMyEvents } from '../api';
 
 // US 132 – מסך "האירועים שלי"
 // US 113 – כשמועבר onCreate, מוצג גם כפתור ליצירת אירוע
+// US 133 – חיפוש אירוע לפי שם, מתוך הרשימה שכבר נטענה
 function MyEvents({ token, onOpenEvent, onCreate }) {
   const [events, setEvents] = useState(null);
   const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
 
 
   useEffect(() => {
@@ -32,6 +34,17 @@ function MyEvents({ token, onOpenEvent, onCreate }) {
       isMounted = false;
     };
   }, [token]);
+
+
+  // US 133 – הסינון הוא על השם בלבד, ולא על התיאור או המיקום
+  const search = query.trim().toLowerCase();
+
+  const matches = (events || []).filter(
+    (event) => String(event.name || '').toLowerCase().includes(search)
+  );
+
+  const hasEvents = events !== null && events.length > 0;
+  const noMatches = hasEvents && search !== '' && matches.length === 0;
 
 
   return (
@@ -57,6 +70,24 @@ function MyEvents({ token, onOpenEvent, onCreate }) {
         אירועים שאת מארגנת, ואירועים שאישרת אליהם הזמנה
       </p>
 
+      {/* US 133 – שדה החיפוש מוצג רק כשיש אירועים לחפש בהם */}
+      {hasEvents && (
+        <>
+          <label style={styles.label} htmlFor="event-search">
+            חיפוש אירוע לפי שם
+          </label>
+
+          <input
+            id="event-search"
+            type="search"
+            value={query}
+            placeholder="שם האירוע"
+            style={styles.input}
+            onChange={(changeEvent) => setQuery(changeEvent.target.value)}
+          />
+        </>
+      )}
+
       {error && <p style={styles.errorText}>{error}</p>}
 
       {!error && events === null && (
@@ -70,8 +101,15 @@ function MyEvents({ token, onOpenEvent, onCreate }) {
         </p>
       )}
 
+      {/* US 133 – הודעה כשהחיפוש לא מצא אירוע */}
+      {noMatches && (
+        <p aria-live="polite" style={styles.message}>
+          לא נמצא אירוע בשם הזה. ניקוי שדה החיפוש יחזיר את כל האירועים.
+        </p>
+      )}
+
       {/* קריטריון קבלה 8: כל אירוע מוצג ככרטיס (US 136) */}
-      {events && events.map((event) => (
+      {matches.map((event) => (
         <EventCard key={event.id} event={event} onOpen={onOpenEvent} />
       ))}
     </section>
