@@ -1,8 +1,8 @@
 import React from 'react';
 
 import friendsStyles from '../friendsStyles';
-import Avatar from './Avatar';
 import FriendsPanel from './FriendsPanel';
+import PersonRow from './PersonRow';
 
 
 // US 95 / Task 260 – בקשות החברות ששלחתי ועדיין ממתינות לתשובה.
@@ -26,17 +26,14 @@ function SentFriendRequests({ requests, isLoading, error }) {
       )}
 
       {pendingRequests.map((request) => (
-        <div key={request.id} style={friendsStyles.row}>
-          <Avatar fullName={request.receiver_full_name} size={36} />
-
-          <div style={friendsStyles.details}>
-            <p style={friendsStyles.name}>{request.receiver_full_name}</p>
-            <p style={friendsStyles.email}>{request.receiver_email}</p>
-          </div>
-
+        <PersonRow
+          key={request.id}
+          name={request.receiver_full_name}
+          email={request.receiver_email}
+        >
           {/* קריטריון 3: הצגת סטטוס הבקשה */}
           <span style={sentStyles.status}>{request.status_label}</span>
-        </div>
+        </PersonRow>
       ))}
     </FriendsPanel>
   );
