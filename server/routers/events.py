@@ -19,6 +19,7 @@ from event_access import (
     require_organizer
 )
 from models import (
+    DateOptionCreateRequest,
     EventCreateRequest,
     EventDetails,
     EventGroup,
@@ -37,6 +38,9 @@ router = APIRouter(prefix="/api/events", tags=["events"])
 SCHEDULE_FIELDS = {
     "date_mode", "fixed_datetime", "poll_deadline", "date_options"
 }
+
+# כמו ב-EventCreateRequest וב-PollVotesUpdateRequest
+MAX_DATE_OPTIONS = 20
 
 
 # ---------------------------------------------------------------------------
@@ -465,8 +469,56 @@ def save_poll_votes(
 
 
 # ---------------------------------------------------------------------------
-# US 182 – קביעת המועד הסופי
+# US 182 – הוספת מועד לסקר וקביעת המועד הסופי
 # ---------------------------------------------------------------------------
+
+@router.post(
+    "/{event_id}/date-options",
+    response_model=EventDetails,
+    status_code=status.HTTP_201_CREATED
+)
+def add_date_option(
+    event_id: str,
+    details: DateOptionCreateRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    """המארגנת מוסיפה מועד לסקר פתוח. ההצבעות שכבר נשמרו לא משתנות."""
+
+    event = _require_open_poll(event_id, current_user)
+
+    if details.option_datetime <= datetime.now(timezone.utc):
+        raise HTTPException(
+            status_code=422,
+            detail="המועד חייב להיות בעתיד"
+        )
+
+    try:
+        existing = event_repository.list_date_options(event["id"])
+
+        if len(existing) >= MAX_DATE_OPTIONS:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"אפשר להציע עד {MAX_DATE_OPTIONS} מועדים בסקר"
+            )
+
+        # משווים רגעים ולא טקסט, כי אותו מועד יכול להגיע באזור זמן אחר
+        if any(
+            event_repository.parse_iso_datetime(option)
+            == details.option_datetime
+            for option in existing
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="המועד הזה כבר קיים בסקר"
+            )
+
+        event_repository.add_date_option(event["id"], details.option_datetime)
+
+    except DatabaseError as error:
+        raise database_error() from error
+
+    return get_event(event["id"], current_user)
+
 
 @router.post("/{event_id}/final-date", response_model=EventDetails)
 def set_final_date(

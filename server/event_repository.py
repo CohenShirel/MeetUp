@@ -232,6 +232,24 @@ def list_date_options(event_id: str) -> list[str]:
     return [row["option_datetime"] for row in list_date_option_rows(event_id)]
 
 
+def add_date_option(event_id: str, option_datetime: datetime) -> None:
+    """US 182 – מוסיף מועד אחד לסקר. המועדים וההצבעות הקיימים לא משתנים."""
+
+    try:
+        (
+            database.get_client()
+            .table("event_date_options")
+            .insert({
+                "event_id": str(event_id),
+                "option_datetime": option_datetime.isoformat(),
+            })
+            .execute()
+        )
+    except Exception as error:
+        print(f"Failed to add date option: {error}")
+        raise DatabaseError("add_date_option failed") from error
+
+
 def list_votes(event_id: str) -> list[dict]:
     """US 179 – מחזיר את כל ההצבעות לאירוע."""
 

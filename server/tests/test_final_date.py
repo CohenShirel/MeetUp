@@ -1,4 +1,4 @@
-"""בדיקות לקביעת המועד הסופי בסקר (US 182)."""
+"""בדיקות להוספת מועד לסקר ולקביעת המועד הסופי (US 182)."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -38,6 +38,14 @@ def _vote(client, headers, event, *option_ids):
     return client.put(
         f"/api/events/{event['id']}/votes",
         json={"option_ids": list(option_ids)},
+        headers=headers
+    )
+
+
+def _add_option(client, headers, event, option_datetime=NEW_OPTION):
+    return client.post(
+        f"/api/events/{event['id']}/date-options",
+        json={"option_datetime": option_datetime},
         headers=headers
     )
 
@@ -147,14 +155,19 @@ def test_us182_ac3_votes_are_locked_after_closing(
 def test_us182_ac3_only_organizer_manages_the_poll(
     client, auth_headers, guest_headers, poll
 ):
-    """קריטריון 3: משתתפת מקבלת 403, והסקר נשאר פתוח."""
+    """קריטריון 3: משתתפת מקבלת 403 בשתי הפעולות, והסקר נשאר פתוח."""
 
     option_id = poll["poll_options"][0]["id"]
 
     assert _set_final_date(
         client, guest_headers, poll, option_id
     ).status_code == 403
-    assert _get(client, auth_headers, poll)["poll_closed_at"] is None
+    assert _add_option(client, guest_headers, poll).status_code == 403
+
+    event = _get(client, auth_headers, poll)
+
+    assert event["poll_closed_at"] is None
+    assert len(event["poll_options"]) == 2
 
 
 def test_us182_ac3_final_date_cannot_be_replaced(client, auth_headers, poll):
@@ -305,8 +318,68 @@ def test_us182_final_date_triggers_the_event_reminder(client, auth_headers):
 
 
 # ---------------------------------------------------------------------------
-# מתי הפעולה חסומה
+# הוספת מועד לסקר פתוח
 # ---------------------------------------------------------------------------
+
+def test_us182_ac1_organizer_adds_an_option_and_votes_are_kept(
+    client, auth_headers, guest_headers, poll
+):
+    """קריטריון 1: המועד נוסף, ההצבעות נשארות, ואפשר להצביע לו."""
+
+    response = _add_option(client, auth_headers, poll)
+
+    assert response.status_code == 201
+
+    options = response.json()["poll_options"]
+
+    assert [option["vote_count"] for option in options] == [1, 0, 0]
+    assert _vote(
+        client, guest_headers, poll, options[2]["id"]
+    ).status_code == 200
+
+
+@pytest.mark.parametrize("option_datetime, expected", [
+    # אותו רגע כמו OPTION_1, כתוב באזור זמן אחר
+    ("2030-01-02T12:00:00+02:00", 409),
+    ("2020-01-01T10:00:00Z", 422),
+    # בלי אזור זמן אי אפשר לדעת לאיזה רגע הכוונה
+    ("2030-01-04T10:00:00", 422),
+    ("not-a-date", 422)
+])
+def test_us182_invalid_option_is_rejected(
+    client, auth_headers, poll, option_datetime, expected
+):
+    """מקרי קצה: מועד שכבר קיים, שעבר, או שאינו תקין."""
+
+    assert _add_option(
+        client, auth_headers, poll, option_datetime
+    ).status_code == expected
+    assert len(_get(client, auth_headers, poll)["poll_options"]) == 2
+
+
+def test_us182_poll_has_at_most_20_options(client, auth_headers):
+    """מקרה קצה: אותה מגבלה כמו ביצירת האירוע ובהצבעה."""
+
+    event = _create_event(
+        client,
+        auth_headers,
+        date_options=[f"2030-02-{day:02d}T10:00:00Z" for day in range(1, 21)]
+    )
+
+    assert _add_option(client, auth_headers, event).status_code == 409
+
+
+# ---------------------------------------------------------------------------
+# מתי שתי הפעולות חסומות
+# ---------------------------------------------------------------------------
+
+def test_us182_closed_poll_gets_no_new_options(client, auth_headers, poll):
+    """מקרה קצה: אחרי הסגירה לא מוסיפים מועדים."""
+
+    _set_final_date(client, auth_headers, poll, poll["poll_options"][0]["id"])
+
+    assert _add_option(client, auth_headers, poll).status_code == 409
+
 
 def test_us182_event_with_a_fixed_date_has_no_poll(client, auth_headers):
     """מקרה קצה: אירוע שנוצר עם תאריך קבוע."""
@@ -315,6 +388,7 @@ def test_us182_event_with_a_fixed_date_has_no_poll(client, auth_headers):
         client, auth_headers, date_mode="fixed", fixed_datetime=OPTION_1
     )
 
+    assert _add_option(client, auth_headers, event).status_code == 409
     assert _set_final_date(
         client, auth_headers, event, "any"
     ).status_code == 409
@@ -325,6 +399,7 @@ def test_us182_cancelled_event_is_locked(client, auth_headers, poll):
 
     client.post(f"/api/events/{poll['id']}/cancel", headers=auth_headers)
 
+    assert _add_option(client, auth_headers, poll).status_code == 409
     assert _set_final_date(
         client, auth_headers, poll, poll["poll_options"][0]["id"]
     ).status_code == 409
@@ -335,4 +410,5 @@ def test_us182_requires_authentication(client, poll):
 
     option_id = poll["poll_options"][0]["id"]
 
+    assert _add_option(client, None, poll).status_code == 401
     assert _set_final_date(client, None, poll, option_id).status_code == 401
