@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 
 import EventInvitees from './EventInvitees';
 import styles from '../styles';
+import { pick } from '../texts';
 import { fetchEvent } from '../api';
 
 
@@ -11,7 +12,7 @@ const isNotFound = (error) => Boolean(error) && error.status === 404;
 
 // US 113 – עמוד פרטי אירוע
 // US 126 – רק המארגנת ומי שאישרה הזמנה רואות אותו. לכל השאר השרת מחזיר 404
-function EventDetails({ token, eventId, onBack, onEdit }) {
+function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
   const [event, setEvent] = useState(null);
   const [error, setError] = useState(null);
 
@@ -49,12 +50,20 @@ function EventDetails({ token, eventId, onBack, onEdit }) {
         <p style={styles.errorText}>{error.message}</p>
       )}
 
-      {!error && !event && <p style={styles.muted}>טוענת...</p>}
+      {!error && !event && (
+        <p style={styles.muted}>פרטי האירוע נטענים...</p>
+      )}
 
       {event && (
         <>
           <p style={styles.eyebrow}>
-            {event.is_organizer ? 'את המארגנת של האירוע' : 'את משתתפת באירוע'}
+            {event.is_organizer
+              ? pick(
+                  salutation,
+                  'את המארגנת של האירוע',
+                  'אתה המארגן של האירוע'
+                )
+              : pick(salutation, 'את משתתפת באירוע', 'אתה משתתף באירוע')}
           </p>
 
           <h2 style={styles.sectionTitle}>

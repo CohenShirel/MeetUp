@@ -56,6 +56,8 @@ function ProfileScreen({ token, onSalutationChanged }) {
       }
 
     } catch (requestError) {
+      // US 91 – השמירה נכשלה, ולכן הבחירה הקודמת נשארת כפי שהיא
+      setChoice(profile.salutation);
       setMessage(requestError.message);
 
     } finally {
@@ -75,7 +77,7 @@ function ProfileScreen({ token, onSalutationChanged }) {
   if (!profile) {
     return (
       <section style={styles.wideCard}>
-        <p style={styles.muted}>טוענת את הפרופיל...</p>
+        <p style={styles.muted}>הפרופיל נטען...</p>
       </section>
     );
   }

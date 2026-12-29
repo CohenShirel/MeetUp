@@ -1,16 +1,23 @@
 import React from 'react';
 
 import styles from '../styles';
-import { youCan } from '../texts';
+import { pick, youCan } from '../texts';
 
 
 // US 191 – המסך הראשי, נקודת הפתיחה של סרגל הניווט
 function HomeScreen({ user, onSelect }) {
+  const salutation = user.salutation;
+
   const shortcuts = [
     {
       key: 'events',
       title: 'האירועים שלי',
-      description: 'אירועים שאת מארגנת או משתתפת בהם'
+      // US 91 קריטריון 3 – הקיצור מנוסח בלשון הפנייה שנבחרה
+      description: pick(
+        salutation,
+        'אירועים שאת מארגנת או משתתפת בהם',
+        'אירועים שאתה מארגן או משתתף בהם'
+      )
     },
     {
       key: 'groups',

@@ -2,16 +2,27 @@ import React, { useEffect, useState } from 'react';
 
 import styles from '../styles';
 import EventCard from './EventCard';
+import { pick } from '../texts';
 import { fetchMyEvents } from '../api';
 
 
-// US 134 קריטריון 1 – ארבע אפשרויות הסינון, לפי הסדר שבקריטריון
-const FILTERS = [
-  { value: 'all', label: 'כל האירועים' },
-  { value: 'organizer', label: 'אירועים שאני מארגנת' },
-  { value: 'standalone', label: 'אירועים עצמאיים' },
-  { value: 'groups', label: 'אירועי קבוצות' }
-];
+// US 134 קריטריון 1 – ארבע אפשרויות הסינון, לפי הסדר שבקריטריון.
+// US 91 קריטריון 3 – שם המסנן השני מנוסח בלשון הפנייה שנבחרה.
+function filtersFor(salutation) {
+  return [
+    { value: 'all', label: 'כל האירועים' },
+    {
+      value: 'organizer',
+      label: pick(
+        salutation,
+        'אירועים שאני מארגנת',
+        'אירועים שאני מארגן'
+      )
+    },
+    { value: 'standalone', label: 'אירועים עצמאיים' },
+    { value: 'groups', label: 'אירועי קבוצות' }
+  ];
+}
 
 
 // US 134 קריטריונים 3–6 – האם האירוע שייך למסנן שנבחר.
@@ -47,7 +58,7 @@ function matchesSearch(event, search) {
 // US 113 – כשמועבר onCreate, מוצג גם כפתור ליצירת אירוע
 // US 133 – חיפוש אירוע לפי שם, מתוך הרשימה שכבר נטענה
 // US 134 – סינון האירועים, שפועל יחד עם החיפוש
-function MyEvents({ token, onOpenEvent, onCreate }) {
+function MyEvents({ token, salutation, onOpenEvent, onCreate }) {
   const [events, setEvents] = useState(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
@@ -78,6 +89,7 @@ function MyEvents({ token, onOpenEvent, onCreate }) {
 
   const search = query.trim().toLowerCase();
   const loaded = events !== null;
+  const filters = filtersFor(salutation);
 
   // קריטריון 2 של 134: מסנן אחד פעיל בכל פעם, והחיפוש פועל יחד איתו
   const inFilter = (events || []).filter(
@@ -112,13 +124,17 @@ function MyEvents({ token, onOpenEvent, onCreate }) {
       </div>
 
       <p style={styles.sectionSubtitle}>
-        אירועים שאת מארגנת, ואירועים שאישרת אליהם הזמנה
+        {pick(
+          salutation,
+          'אירועים שאת מארגנת, ואירועים שאישרת אליהם הזמנה',
+          'אירועים שאתה מארגן, ואירועים שאישרת אליהם הזמנה'
+        )}
       </p>
 
       {error && <p style={styles.errorText}>{error}</p>}
 
       {!error && !loaded && (
-        <p style={styles.muted}>טוענת את האירועים...</p>
+        <p style={styles.muted}>האירועים נטענים...</p>
       )}
 
       {/* US 133 קריטריון 1 ו-US 134 קריטריון 1: שדה החיפוש והמסננים
@@ -143,7 +159,7 @@ function MyEvents({ token, onOpenEvent, onCreate }) {
             aria-label="סינון אירועים"
             style={filterStyles.row}
           >
-            {FILTERS.map((option) => {
+            {filters.map((option) => {
               const isActive = option.value === filter;
 
               return (
@@ -168,7 +184,11 @@ function MyEvents({ token, onOpenEvent, onCreate }) {
       {/* קריטריון קבלה 7 של 132: מצב ריק ברור */}
       {loaded && events.length === 0 && (
         <p style={styles.message}>
-          עדיין אין לך אירועים. אירוע שתארגני או שתאשרי אליו הזמנה יופיע כאן.
+          {pick(
+            salutation,
+            'עדיין אין לך אירועים. אירוע שתארגני או שתאשרי אליו הזמנה יופיע כאן.',
+            'עדיין אין לך אירועים. אירוע שתארגן או שתאשר אליו הזמנה יופיע כאן.'
+          )}
         </p>
       )}
 
@@ -188,7 +208,12 @@ function MyEvents({ token, onOpenEvent, onCreate }) {
 
       {/* קריטריון קבלה 8 של 132: כל אירוע מוצג ככרטיס (US 136) */}
       {matches.map((event) => (
-        <EventCard key={event.id} event={event} onOpen={onOpenEvent} />
+        <EventCard
+          key={event.id}
+          event={event}
+          salutation={salutation}
+          onOpen={onOpenEvent}
+        />
       ))}
     </section>
   );
