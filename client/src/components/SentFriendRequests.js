@@ -4,33 +4,31 @@ import styles from '../styles';
 import Avatar from './Avatar';
 
 
-// US 93 / Task 227 – צבע התווית לפי סטטוס הבקשה
-const STATUS_COLORS = {
-  pending: { background: '#fef6e7', color: '#93370d' },
-  accepted: { background: '#ecfdf3', color: '#067647' },
-  rejected: { background: '#fef3f2', color: '#b42318' }
-};
-
-
-// US 93 / Task 227 – רשימת בקשות החברות שהמשתמשת שלחה
+// US 95 / Task 260 – בקשות החברות ששלחתי ועדיין ממתינות לתשובה.
+// הסינון נעשה כאן ולא בשרת, כי החיפוש צריך גם בקשות שכבר נענו
+// כדי לחסום שליחה חוזרת.
 function SentFriendRequests({ requests, isLoading, error }) {
+  const pendingRequests = requests.filter(
+    (request) => request.status === 'pending'
+  );
+
   return (
     <section style={styles.wideCard}>
       <h2 style={styles.sectionTitle}>בקשות חברות שנשלחו</h2>
 
       <p style={styles.sectionSubtitle}>
-        כאן מופיעות הבקשות ששלחת, יחד עם הסטטוס של כל אחת
+        כאן מופיעות הבקשות ששלחת ועדיין ממתינות לתשובה
       </p>
 
       {isLoading && <p style={styles.muted}>טוען את הבקשות...</p>}
 
       {error && <p style={styles.errorText}>{error}</p>}
 
-      {!isLoading && !error && requests.length === 0 && (
-        <p style={styles.muted}>עדיין לא נשלחו בקשות חברות.</p>
+      {!isLoading && !error && pendingRequests.length === 0 && (
+        <p style={styles.muted}>אין בקשות שממתינות לתשובה.</p>
       )}
 
-      {requests.map((request) => (
+      {pendingRequests.map((request) => (
         <div key={request.id} style={styles.resultCard}>
           <Avatar fullName={request.receiver_full_name} />
 
@@ -45,14 +43,7 @@ function SentFriendRequests({ requests, isLoading, error }) {
           </div>
 
           {/* קריטריון 3: הצגת סטטוס הבקשה */}
-          <span
-            style={{
-              ...sentStyles.status,
-              ...(STATUS_COLORS[request.status] || STATUS_COLORS.pending)
-            }}
-          >
-            {request.status_label}
-          </span>
+          <span style={sentStyles.status}>{request.status_label}</span>
         </div>
       ))}
     </section>
@@ -62,6 +53,8 @@ function SentFriendRequests({ requests, isLoading, error }) {
 
 const sentStyles = {
   status: {
+    background: '#fef6e7',
+    color: '#93370d',
     padding: '5px 12px',
     borderRadius: '999px',
     fontSize: '13px',
