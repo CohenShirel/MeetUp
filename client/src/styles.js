@@ -447,6 +447,14 @@ const styles = {
     fontSize: '15px'
   },
 
+  // US 182 – מועד בסקר, ולידו כפתור הניהול של המארגנת
+  pollRow: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: '8px'
+  },
+
   inviteeActions: {
     display: 'flex',
     alignItems: 'center',
