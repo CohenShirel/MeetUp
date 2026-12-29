@@ -41,7 +41,9 @@ function useServerList(load) {
 }
 
 
-// US 93, US 94 ו-US 96 – מסך קשרי החברות: בקשות שהתקבלו, החברים, חיפוש ובקשות שנשלחו
+// US 93, US 94 ו-US 96 – מסך קשרי החברות.
+// US 263 / Task 279 – שני טורים: מימין שליחת בקשה והבקשות, משמאל החברים.
+// בטלפון הטורים יורדים זה מתחת לזה.
 function FriendsScreen({ token }) {
   const received = useServerList(
     useCallback(() => fetchReceivedFriendRequests(token), [token])
@@ -75,38 +77,61 @@ function FriendsScreen({ token }) {
 
   return (
     <>
-      <ReceivedFriendRequests
-        requests={received.items}
-        isLoading={received.isLoading}
-        error={received.error}
-        onRespond={handleRespond}
-      />
+      <h1 style={screenStyles.title}>חברים</h1>
 
-      <div style={{ height: '20px' }} />
+      <div style={screenStyles.columns}>
+        <div style={screenStyles.requests}>
+          <UserSearch
+            token={token}
+            sentRequests={sent.items}
+            onSendRequest={handleSendRequest}
+          />
 
-      <FriendsList
-        friends={friends.items}
-        isLoading={friends.isLoading}
-        error={friends.error}
-      />
+          <ReceivedFriendRequests
+            requests={received.items}
+            isLoading={received.isLoading}
+            error={received.error}
+            onRespond={handleRespond}
+          />
 
-      <div style={{ height: '20px' }} />
+          <SentFriendRequests
+            requests={sent.items}
+            isLoading={sent.isLoading}
+            error={sent.error}
+          />
+        </div>
 
-      <UserSearch
-        token={token}
-        sentRequests={sent.items}
-        onSendRequest={handleSendRequest}
-      />
-
-      <div style={{ height: '20px' }} />
-
-      <SentFriendRequests
-        requests={sent.items}
-        isLoading={sent.isLoading}
-        error={sent.error}
-      />
+        <FriendsList
+          friends={friends.items}
+          isLoading={friends.isLoading}
+          error={friends.error}
+        />
+      </div>
     </>
   );
 }
+
+
+const screenStyles = {
+  title: {
+    margin: '0 0 16px',
+    fontSize: '22px',
+    fontWeight: 'bold'
+  },
+
+  columns: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))',
+    gap: '16px',
+    alignItems: 'start'
+  },
+
+  requests: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '16px',
+    minWidth: 0
+  }
+};
 
 export default FriendsScreen;

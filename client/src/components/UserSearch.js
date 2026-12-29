@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 
-import styles from '../styles';
+import friendsStyles from '../friendsStyles';
 import Avatar from './Avatar';
+import FriendsPanel from './FriendsPanel';
 import { searchUserByEmail } from '../api';
 
 
@@ -81,86 +82,98 @@ function UserSearch({ token, sentRequests = [], onSendRequest }) {
 
 
   return (
-    <section style={styles.wideCard}>
-      <p style={styles.eyebrow}>רשת חברות וקשרים</p>
+    <FriendsPanel title="שליחת בקשת חברות">
+      <form onSubmit={handleSearch} style={searchStyles.form}>
+        <div style={searchStyles.field}>
+          <label style={friendsStyles.label} htmlFor="search-email">
+            כתובת מייל של החברה
+          </label>
 
-      <h2 style={styles.sectionTitle}>חיפוש משתמשים לפי דוא"ל</h2>
-
-      <p style={styles.sectionSubtitle}>
-        הזיני את כתובת הדוא"ל של המשתמשת שאיתה תרצי ליצור קשר
-      </p>
-
-      <form onSubmit={handleSearch}>
-        <label style={styles.label} htmlFor="search-email">
-          כתובת דוא"ל
-        </label>
-
-        <input
-          id="search-email"
-          type="email"
-          value={email}
-          placeholder="name@example.com"
-          style={styles.input}
-          onChange={(event) => setEmail(event.target.value)}
-        />
+          <input
+            id="search-email"
+            type="email"
+            value={email}
+            placeholder="name@example.com"
+            style={friendsStyles.input}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </div>
 
         <button
           type="submit"
           disabled={isLoading}
           style={{
-            ...styles.primaryButton,
+            ...friendsStyles.primaryButton,
             opacity: isLoading ? 0.7 : 1
           }}
         >
-          {isLoading ? 'מחפש...' : 'חיפוש משתמשת'}
+          {isLoading ? 'מחפש...' : 'חיפוש'}
         </button>
       </form>
 
       {message && (
         <p
           aria-live="polite"
-          style={isError ? styles.errorText : styles.successText}
+          style={isError ? friendsStyles.error : friendsStyles.success}
         >
           {message}
         </p>
       )}
 
       {result && (
-        <div style={styles.resultCard}>
-          <Avatar fullName={result.full_name} />
+        <div style={{ ...friendsStyles.row, marginTop: '12px' }}>
+          <Avatar fullName={result.full_name} size={36} />
 
-          <div>
-            <p style={styles.detailRow}>
-              <strong>{result.full_name}</strong>
-            </p>
-
-            <p style={{ ...styles.detailRow, ...styles.muted }}>
-              {result.email}
-            </p>
+          <div style={friendsStyles.details}>
+            <p style={friendsStyles.name}>{result.full_name}</p>
+            <p style={friendsStyles.email}>{result.email}</p>
           </div>
 
           {onSendRequest && (
             <button
               type="button"
               disabled={Boolean(existingRequest) || isSending}
-              style={{
-                ...styles.ghostButton,
-                marginRight: 'auto',
-                whiteSpace: 'nowrap',
-                opacity: existingRequest || isSending ? 0.6 : 1,
-                cursor: existingRequest || isSending ? 'default' : 'pointer'
-              }}
+              style={
+                existingRequest
+                  ? searchStyles.alreadySent
+                  : {
+                    ...friendsStyles.primaryButton,
+                    opacity: isSending ? 0.6 : 1
+                  }
+              }
               onClick={handleSendRequest}
             >
               {existingRequest
                 ? `בקשה נשלחה · ${existingRequest.status_label}`
-                : isSending ? 'שולח...' : 'שליחת בקשת חברות'}
+                : isSending ? 'שולח...' : 'שליחת בקשה'}
             </button>
           )}
         </div>
       )}
-    </section>
+    </FriendsPanel>
   );
 }
+
+
+const searchStyles = {
+  form: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'flex-end',
+    gap: '10px',
+    margin: 0
+  },
+
+  field: {
+    flex: '1 1 170px',
+    minWidth: 0
+  },
+
+  // כבר נשלחה בקשה: הכפתור רק מציג את הסטטוס ואי אפשר ללחוץ עליו
+  alreadySent: {
+    ...friendsStyles.secondaryButton,
+    cursor: 'default'
+  }
+};
 
 export default UserSearch;
