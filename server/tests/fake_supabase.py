@@ -21,6 +21,7 @@ class FakeQuery:
         self._limit = None
         self._order = None
         self._in_filters = []
+        self._null_columns = []
         self._update_values = update_values
 
     def select(self, columns="*"):
@@ -34,6 +35,12 @@ class FakeQuery:
     def in_(self, column, values):
         allowed = {str(value) for value in values}
         self._in_filters.append((column, allowed))
+        return self
+
+    def is_(self, column, value):
+        # המערכת משתמשת רק ב-is null
+        assert value is None
+        self._null_columns.append(column)
         return self
 
     def order(self, column, desc=False):
@@ -63,6 +70,9 @@ class FakeQuery:
             and all(
                 str(row.get(column)) in allowed
                 for column, allowed in self._in_filters
+            )
+            and all(
+                row.get(column) is None for column in self._null_columns
             )
         ]
 

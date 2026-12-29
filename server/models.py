@@ -414,3 +414,9 @@ class PollVotesResponse(BaseModel):
     poll_closed_at: Optional[str] = None
     poll_options: list[PollOption] = Field(default_factory=list)
     selected_option_ids: list[str] = Field(default_factory=list)
+
+
+class FinalDateRequest(BaseModel):
+    """US 182 – האפשרות שנבחרה כמועד הסופי של האירוע."""
+
+    option_id: str
