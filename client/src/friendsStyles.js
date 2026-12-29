@@ -19,8 +19,9 @@ const friendsStyles = {
     borderTop: '1px solid #eef0f7'
   },
 
+  // 110px: בטלפון הסטטוס נשאר באותה שורה עם השם
   details: {
-    flex: '1 1 130px',
+    flex: '1 1 110px',
     minWidth: 0
   },
 

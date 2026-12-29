@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 
 import friendsStyles from '../friendsStyles';
-import Avatar from './Avatar';
 import FriendsPanel from './FriendsPanel';
+import PersonRow from './PersonRow';
 import { searchUserByEmail } from '../api';
 
 
@@ -121,33 +121,28 @@ function UserSearch({ token, sentRequests = [], onSendRequest }) {
       )}
 
       {result && (
-        <div style={{ ...friendsStyles.row, marginTop: '12px' }}>
-          <Avatar fullName={result.full_name} size={36} />
-
-          <div style={friendsStyles.details}>
-            <p style={friendsStyles.name}>{result.full_name}</p>
-            <p style={friendsStyles.email}>{result.email}</p>
-          </div>
-
-          {onSendRequest && (
-            <button
-              type="button"
-              disabled={Boolean(existingRequest) || isSending}
-              style={
-                existingRequest
-                  ? searchStyles.alreadySent
-                  : {
-                    ...friendsStyles.primaryButton,
-                    opacity: isSending ? 0.6 : 1
-                  }
-              }
-              onClick={handleSendRequest}
-            >
-              {existingRequest
-                ? `בקשה נשלחה · ${existingRequest.status_label}`
-                : isSending ? 'שולח...' : 'שליחת בקשה'}
-            </button>
-          )}
+        <div style={{ marginTop: '12px' }}>
+          <PersonRow name={result.full_name} email={result.email}>
+            {onSendRequest && (
+              <button
+                type="button"
+                disabled={Boolean(existingRequest) || isSending}
+                style={
+                  existingRequest
+                    ? searchStyles.alreadySent
+                    : {
+                      ...friendsStyles.primaryButton,
+                      opacity: isSending ? 0.6 : 1
+                    }
+                }
+                onClick={handleSendRequest}
+              >
+                {existingRequest
+                  ? `בקשה נשלחה · ${existingRequest.status_label}`
+                  : isSending ? 'שולח...' : 'שליחת בקשה'}
+              </button>
+            )}
+          </PersonRow>
         </div>
       )}
     </FriendsPanel>

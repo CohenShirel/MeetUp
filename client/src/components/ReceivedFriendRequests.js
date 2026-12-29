@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 
 import friendsStyles from '../friendsStyles';
-import Avatar from './Avatar';
 import FriendsPanel from './FriendsPanel';
+import PersonRow from './PersonRow';
 
 
 // US 94 / Task 229 – בקשות חברות שהתקבלו, עם אישור ודחייה
@@ -52,16 +52,13 @@ function ReceivedFriendRequests({ requests, isLoading, error, onRespond }) {
         const isBusy = busyId === request.id;
         const opacity = busyId !== null ? 0.6 : 1;
 
+        // קריטריון 2: פרטי המשתמשת ששלחה את הבקשה
         return (
-          <div key={request.id} style={friendsStyles.row}>
-            <Avatar fullName={request.sender.full_name} size={36} />
-
-            {/* קריטריון 2: פרטי המשתמשת ששלחה את הבקשה */}
-            <div style={friendsStyles.details}>
-              <p style={friendsStyles.name}>{request.sender.full_name}</p>
-              <p style={friendsStyles.email}>{request.sender.email}</p>
-            </div>
-
+          <PersonRow
+            key={request.id}
+            name={request.sender.full_name}
+            email={request.sender.email}
+          >
             <div style={{ display: 'flex', gap: '8px' }}>
               <button
                 type="button"
@@ -81,7 +78,7 @@ function ReceivedFriendRequests({ requests, isLoading, error, onRespond }) {
                 דחייה
               </button>
             </div>
-          </div>
+          </PersonRow>
         );
       })}
 

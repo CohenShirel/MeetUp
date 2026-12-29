@@ -1,8 +1,8 @@
 import React from 'react';
 
 import friendsStyles from '../friendsStyles';
-import Avatar from './Avatar';
 import FriendsPanel from './FriendsPanel';
+import PersonRow from './PersonRow';
 
 
 // US 96 / Task 231 – רשימת החברים במסך קשרי החברות
@@ -25,14 +25,11 @@ function FriendsList({ friends, isLoading, error }) {
       )}
 
       {friends.map((friend) => (
-        <div key={friend.friendship_id} style={friendsStyles.row}>
-          <Avatar fullName={friend.full_name} size={36} />
-
-          <div style={friendsStyles.details}>
-            <p style={friendsStyles.name}>{friend.full_name}</p>
-            <p style={friendsStyles.email}>{friend.email}</p>
-          </div>
-        </div>
+        <PersonRow
+          key={friend.friendship_id}
+          name={friend.full_name}
+          email={friend.email}
+        />
       ))}
     </FriendsPanel>
   );

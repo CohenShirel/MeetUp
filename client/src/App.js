@@ -15,6 +15,7 @@ import GroupsSection from './components/GroupsSection';
 import NavBar from './components/NavBar';
 import NotificationsScreen from './components/NotificationsScreen';
 import ProfileScreen from './components/ProfileScreen';
+import useIsPhone from './useIsPhone';
 
 
 // US 191 קריטריון 1 – פריטי תפריט הניווט הקבוע
@@ -46,8 +47,15 @@ const friendsContent = {
   padding: '28px 20px 40px'
 };
 
+const friendsPhoneContent = {
+  ...friendsContent,
+  padding: '20px 12px 32px'
+};
+
 
 function App() {
+  const isPhone = useIsPhone();
+
   // הטוקן נשמר בזיכרון האפליקציה בלבד ואינו נכתב לאחסון הדפדפן
   const [session, setSession] = useState(null);
   const [screen, setScreen] = useState('home');
@@ -209,6 +217,10 @@ function App() {
   };
 
 
+  const friendsStyle = isPhone ? friendsPhoneContent : friendsContent;
+  const contentStyle = screen === 'friends' ? friendsStyle : styles.content;
+
+
   return (
     <div style={styles.app}>
       <NavBar
@@ -222,9 +234,7 @@ function App() {
         onOpenProfile={() => setScreen('profile')}
       />
 
-      <main
-        style={screen === 'friends' ? friendsContent : styles.content}
-      >
+      <main style={contentStyle}>
         {!SCREENS_WITHOUT_TAGLINE.includes(screen) && (
           <p style={styles.tagline}>{session.message}</p>
         )}

@@ -3,8 +3,8 @@ import React from 'react';
 import styles from '../styles';
 
 
-// עיגול עם ראשי התיבות של שם המשתמשת
-function Avatar({ fullName, size }) {
+// עיגול עם ראשי התיבות של שם המשתמשת. style מאפשר צבע אחר מברירת המחדל
+function Avatar({ fullName, size, style }) {
   const initials = String(fullName || '')
     .split(' ')
     .filter(Boolean)
@@ -17,7 +17,10 @@ function Avatar({ fullName, size }) {
     : {};
 
   return (
-    <span style={{ ...styles.avatar, ...dimensions }} aria-hidden="true">
+    <span
+      style={{ ...styles.avatar, ...dimensions, ...style }}
+      aria-hidden="true"
+    >
       {initials}
     </span>
   );
