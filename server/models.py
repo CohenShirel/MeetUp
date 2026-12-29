@@ -228,6 +228,13 @@ class EventGroup(BaseModel):
     id: str
     name: str
 
+class PollOption(BaseModel):
+    """US 179 – אפשרות מועד בסקר עם מזהה, כמות קולות והאם המשתמשת הצביעה לה."""
+
+    id: str
+    option_datetime: str
+    vote_count: int = 0
+    selected_by_me: bool = False
 
 class EventDetails(BaseModel):
     """פרטי אירוע כפי שהם מוחזרים ללקוח."""
@@ -245,6 +252,8 @@ class EventDetails(BaseModel):
     fixed_datetime: Optional[str] = None
     poll_deadline: Optional[str] = None
     date_options: list[str] = Field(default_factory=list)
+    poll_closed_at: Optional[str] = None
+    poll_options: list[PollOption] = Field(default_factory=list)
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
 
@@ -339,3 +348,17 @@ class NotificationsRead(BaseModel):
     """US 168 – תשובה לסימון כל ההתראות כנקראו."""
 
     unread_count: int
+
+class PollVotesUpdateRequest(BaseModel):
+    """US 179 – מזהי המועדים שהמשתתפת מסמנת בסקר (רשימה ריקה מסירה הצבעות)."""
+
+    option_ids: list[str] = Field(default_factory=list, max_length=20)
+
+
+class PollVotesResponse(BaseModel):
+    """US 179 – מצב הסקר המעודכן לאחר שמירת הצבעה."""
+
+    event_id: str
+    poll_closed_at: Optional[str] = None
+    poll_options: list[PollOption] = Field(default_factory=list)
+    selected_option_ids: list[str] = Field(default_factory=list)

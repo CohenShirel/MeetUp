@@ -1,5 +1,6 @@
 """כל הפניות לטבלת האירועים בבסיס הנתונים."""
 
+import re
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -10,7 +11,7 @@ from errors import DatabaseError
 EVENT_COLUMNS = (
     "id, name, description, organizer_id, status, "
     "location, location_tbd, date_mode, fixed_datetime, poll_deadline, "
-    "created_at, updated_at"
+    "poll_closed_at, created_at, updated_at"
 )
 
 ALLOWED_EVENT_UPDATE_FIELDS = {
@@ -120,43 +121,189 @@ def list_group_ids(event_id: str) -> list[str]:
     return [str(row["group_id"]) for row in (result.data or [])]
 
 
+def parse_iso_datetime(value: str) -> datetime:
+    """מפרש מחרוזת ISO ל-UTC (מותאם גם ל-Python 3.10 מול פורמט Supabase)."""
+
+    normalized = value.strip()
+    if normalized.endswith(("Z", "z")):
+        normalized = normalized[:-1] + "+00:00"
+    if re.search(r"[+-]\d{2}$", normalized):
+        normalized += ":00"
+    normalized = re.sub(
+        r"\.(\d+)(?=[+-]\d{2}:\d{2}|$)",
+        lambda m: "." + m.group(1)[:6].ljust(6, "0"),
+        normalized,
+    )
+    parsed = datetime.fromisoformat(normalized)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _normalize_datetime_key(value: str) -> str:
+    """מנרמל מחרוזת תאריך-שעה ל-UTC ISO לצורך השוואה עקבית."""
+
+    try:
+        return parse_iso_datetime(value).isoformat()
+    except ValueError:
+        return value.strip()
+
+
 def replace_date_options(event_id: str, options: list[str]) -> None:
-    """US 181 – מחליף את אפשרויות המועד לסקר של האירוע."""
+    """US 181 / US 179 – מעדכן מועדים בלי למחוק מועדים שלא השתנו (כדי לשמר הצבעות)."""
 
     try:
         client = database.get_client()
-        client.table("event_date_options").delete().eq(
-            "event_id", str(event_id)
-        ).execute()
+        existing_result = (
+            client.table("event_date_options")
+            .select("id, option_datetime")
+            .eq("event_id", str(event_id))
+            .execute()
+        )
+        existing_rows = existing_result.data or []
 
-        if options:
-            rows = [
-                {"event_id": str(event_id), "option_datetime": opt}
-                for opt in options
-            ]
-            client.table("event_date_options").insert(rows).execute()
+        desired_by_key: dict[str, str] = {}
+        for opt in options:
+            cleaned = opt.strip()
+            if not cleaned:
+                continue
+            key = _normalize_datetime_key(cleaned)
+            if key not in desired_by_key:
+                desired_by_key[key] = cleaned
+
+        kept_keys: set[str] = set()
+        ids_to_delete: list[str] = []
+        for row in existing_rows:
+            key = _normalize_datetime_key(str(row["option_datetime"]))
+            if key in desired_by_key and key not in kept_keys:
+                kept_keys.add(key)
+            else:
+                ids_to_delete.append(str(row["id"]))
+
+        rows_to_insert = [
+            {"event_id": str(event_id), "option_datetime": raw_value}
+            for key, raw_value in desired_by_key.items()
+            if key not in kept_keys
+        ]
+        if rows_to_insert:
+            client.table("event_date_options").insert(rows_to_insert).execute()
+
+        for option_id in ids_to_delete:
+            (
+                client.table("event_date_options")
+                .delete()
+                .eq("event_id", str(event_id))
+                .eq("id", option_id)
+                .execute()
+            )
     except Exception as error:
         print(f"Failed to replace date options: {error}")
         raise DatabaseError("replace_date_options failed") from error
 
 
-def list_date_options(event_id: str) -> list[str]:
-    """US 181 – מחזיר את אפשרויות המועד לסקר."""
+def list_date_option_rows(event_id: str) -> list[dict]:
+    """US 179 / US 181 – מחזיר את אפשרויות המועד כולל המזהים שלהן."""
 
     try:
         result = (
             database.get_client()
             .table("event_date_options")
-            .select("option_datetime")
+            .select("id, option_datetime")
             .eq("event_id", str(event_id))
             .order("option_datetime")
             .execute()
         )
     except Exception as error:
         print(f"Failed to list date options: {error}")
-        raise DatabaseError("list_date_options failed") from error
+        raise DatabaseError("list_date_option_rows failed") from error
 
-    return [str(row["option_datetime"]) for row in (result.data or [])]
+    return [
+        {
+            "id": str(row["id"]),
+            "option_datetime": str(row["option_datetime"]),
+        }
+        for row in (result.data or [])
+    ]
+
+
+def list_date_options(event_id: str) -> list[str]:
+    """US 181 – מחזיר את אפשרויות המועד לסקר."""
+
+    return [row["option_datetime"] for row in list_date_option_rows(event_id)]
+
+
+def list_votes(event_id: str) -> list[dict]:
+    """US 179 – מחזיר את כל ההצבעות לאירוע."""
+
+    try:
+        result = (
+            database.get_client()
+            .table("event_date_votes")
+            .select("option_id, user_id")
+            .eq("event_id", str(event_id))
+            .execute()
+        )
+    except Exception as error:
+        print(f"Failed to list date votes: {error}")
+        raise DatabaseError("list_votes failed") from error
+
+    return [
+        {
+            "option_id": str(row["option_id"]),
+            "user_id": str(row["user_id"]),
+        }
+        for row in (result.data or [])
+    ]
+
+
+def replace_user_votes(
+    event_id: str, user_id: str, option_ids: list[str]
+) -> None:
+    """US 179 – מעדכן את בחירות המשתמשת: מוסיף חדשות ומסיר רק את מה שבוטל."""
+
+    event_key = str(event_id)
+    user_key = str(user_id)
+    desired = list(dict.fromkeys(str(oid) for oid in option_ids))
+    desired_set = set(desired)
+
+    try:
+        client = database.get_client()
+        existing_result = (
+            client.table("event_date_votes")
+            .select("option_id")
+            .eq("event_id", event_key)
+            .eq("user_id", user_key)
+            .execute()
+        )
+        existing_ids = {
+            str(row["option_id"]) for row in (existing_result.data or [])
+        }
+
+        rows_to_insert = [
+            {
+                "event_id": event_key,
+                "option_id": oid,
+                "user_id": user_key,
+            }
+            for oid in desired
+            if oid not in existing_ids
+        ]
+        if rows_to_insert:
+            client.table("event_date_votes").insert(rows_to_insert).execute()
+
+        ids_to_delete = [oid for oid in existing_ids if oid not in desired_set]
+        for oid in ids_to_delete:
+            (
+                client.table("event_date_votes")
+                .delete()
+                .eq("event_id", event_key)
+                .eq("user_id", user_key)
+                .eq("option_id", oid)
+                .execute()
+            )
+    except Exception as error:
+        print(f"Failed to replace user votes: {error}")
+        raise DatabaseError("replace_user_votes failed") from error
 
 
 def delete_event(event_id: str) -> None:

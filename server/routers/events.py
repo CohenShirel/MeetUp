@@ -1,4 +1,6 @@
-"""סיפורי משתמש 113–119, 178, 181: יצירה, צפייה, עריכה, מיקום ומועדים של אירועים."""
+"""סיפורי משתמש 113–119, 178, 179, 181: יצירה, צפייה, עריכה, מיקום, מועדים והצבעה בסקר."""
+
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -17,7 +19,10 @@ from models import (
     EventCreateRequest,
     EventDetails,
     EventGroup,
-    EventUpdateRequest
+    EventUpdateRequest,
+    PollOption,
+    PollVotesResponse,
+    PollVotesUpdateRequest
 )
 from security import get_current_user
 
@@ -29,11 +34,56 @@ router = APIRouter(prefix="/api/events", tags=["events"])
 # פונקציות עזר משותפות
 # ---------------------------------------------------------------------------
 
+def _is_deadline_passed(poll_deadline: str | None) -> bool:
+    """בודק אם הדד-ליין של הסקר כבר עבר."""
+
+    if not poll_deadline:
+        return False
+    try:
+        parsed = event_repository.parse_iso_datetime(str(poll_deadline))
+    except ValueError:
+        return False
+    return parsed <= datetime.now(timezone.utc)
+
+
+def _build_poll_options(
+    option_rows: list[dict],
+    votes: list[dict],
+    user_id: str,
+) -> tuple[list[PollOption], list[str]]:
+    """US 179 – בונה את רשימת אפשרויות הסקר עם ספירת קולות וסימון הבחירה שלי."""
+
+    user_key = str(user_id)
+    counts: dict[str, int] = {}
+    my_option_ids: set[str] = set()
+
+    for vote in votes:
+        option_id = str(vote["option_id"])
+        counts[option_id] = counts.get(option_id, 0) + 1
+        if str(vote["user_id"]) == user_key:
+            my_option_ids.add(option_id)
+
+    poll_options = [
+        PollOption(
+            id=row["id"],
+            option_datetime=row["option_datetime"],
+            vote_count=counts.get(row["id"], 0),
+            selected_by_me=row["id"] in my_option_ids,
+        )
+        for row in option_rows
+    ]
+    selected_ids = [
+        row["id"] for row in option_rows if row["id"] in my_option_ids
+    ]
+    return poll_options, selected_ids
+
+
 def _to_details(
     event: dict,
     user: dict,
     groups: list[EventGroup] | None = None,
-    date_options: list[str] | None = None
+    date_options: list[str] | None = None,
+    poll_options: list[PollOption] | None = None
 ) -> EventDetails:
     """בונה את פרטי האירוע המוחזרים ללקוח."""
 
@@ -54,7 +104,11 @@ def _to_details(
         poll_deadline=(
             str(event["poll_deadline"]) if event.get("poll_deadline") else None
         ),
+        poll_closed_at=(
+            str(event["poll_closed_at"]) if event.get("poll_closed_at") else None
+        ),
         date_options=date_options or [],
+        poll_options=poll_options or [],
         created_at=(
             str(event["created_at"]) if event.get("created_at") else None
         ),
@@ -126,15 +180,19 @@ def create_event(
             raise
 
         groups = _event_groups(event["id"])
-        date_options = (
-            event_repository.list_date_options(event["id"])
-            if details.date_mode == "poll" else []
-        )
+        date_options: list[str] = []
+        poll_options: list[PollOption] = []
+        if details.date_mode == "poll":
+            option_rows = event_repository.list_date_option_rows(event["id"])
+            date_options = [row["option_datetime"] for row in option_rows]
+            poll_options, _ = _build_poll_options(
+                option_rows, [], current_user["id"]
+            )
 
     except DatabaseError as error:
         raise database_error() from error
 
-    return _to_details(event, current_user, groups, date_options)
+    return _to_details(event, current_user, groups, date_options, poll_options)
 
 
 # ---------------------------------------------------------------------------
@@ -152,11 +210,19 @@ def get_event(
 
     try:
         groups = _event_groups(event["id"])
-        date_options = event_repository.list_date_options(event["id"])
+        date_options: list[str] = []
+        poll_options: list[PollOption] = []
+        if event.get("date_mode") == "poll":
+            option_rows = event_repository.list_date_option_rows(event["id"])
+            votes = event_repository.list_votes(event["id"])
+            date_options = [row["option_datetime"] for row in option_rows]
+            poll_options, _ = _build_poll_options(
+                option_rows, votes, current_user["id"]
+            )
     except DatabaseError as error:
         raise database_error() from error
 
-    return _to_details(event, current_user, groups, date_options)
+    return _to_details(event, current_user, groups, date_options, poll_options)
 
 
 # ---------------------------------------------------------------------------
@@ -179,7 +245,7 @@ def update_event(
 
     if not values and date_options is None:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=422,
             detail="לא נשלחו פרטים לעדכון"
         )
 
@@ -194,8 +260,86 @@ def update_event(
             event_repository.replace_date_options(event["id"], date_options)
 
         groups = _event_groups(event["id"])
-        options = event_repository.list_date_options(event["id"])
+        option_rows = event_repository.list_date_option_rows(event["id"])
+        options = [row["option_datetime"] for row in option_rows]
+        poll_options: list[PollOption] = []
+        if updated.get("date_mode") == "poll":
+            votes = event_repository.list_votes(event["id"])
+            poll_options, _ = _build_poll_options(
+                option_rows, votes, current_user["id"]
+            )
     except DatabaseError as error:
         raise database_error() from error
 
-    return _to_details(updated, current_user, groups, options)
+    return _to_details(updated, current_user, groups, options, poll_options)
+
+
+# ---------------------------------------------------------------------------
+# US 179 – שמירת הצבעה בסקר תאריכים
+# ---------------------------------------------------------------------------
+
+@router.put("/{event_id}/votes", response_model=PollVotesResponse)
+def save_poll_votes(
+    event_id: str,
+    payload: PollVotesUpdateRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    """שומר את בחירות המשתמשת בסקר התאריכים (רשימה ריקה מסירה הצבעות)."""
+
+    event = require_event_access(event_id, current_user)
+    require_active(event)
+
+    if event.get("date_mode") != "poll":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="לאירוע זה אין סקר תאריכים פעיל"
+        )
+
+    if event.get("poll_closed_at"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="הסקר נסגר, לא ניתן לשנות הצבעה"
+        )
+
+    if _is_deadline_passed(event.get("poll_deadline")):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="המועד האחרון להצבעה עבר"
+        )
+
+    requested_ids = list(
+        dict.fromkeys(
+            str(option_id).strip()
+            for option_id in payload.option_ids
+            if str(option_id).strip()
+        )
+    )
+
+    try:
+        option_rows = event_repository.list_date_option_rows(event["id"])
+        valid_ids = {row["id"] for row in option_rows}
+        if any(option_id not in valid_ids for option_id in requested_ids):
+            raise HTTPException(
+                status_code=422,
+                detail="אחד המועדים שנבחרו אינו שייך לסקר של אירוע זה"
+            )
+
+        event_repository.replace_user_votes(
+            event["id"], current_user["id"], requested_ids
+        )
+        votes = event_repository.list_votes(event["id"])
+    except DatabaseError as error:
+        raise database_error() from error
+
+    poll_options, selected_ids = _build_poll_options(
+        option_rows, votes, current_user["id"]
+    )
+
+    return PollVotesResponse(
+        event_id=str(event["id"]),
+        poll_closed_at=(
+            str(event["poll_closed_at"]) if event.get("poll_closed_at") else None
+        ),
+        poll_options=poll_options,
+        selected_option_ids=selected_ids
+    )
