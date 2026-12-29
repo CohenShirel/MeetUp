@@ -35,6 +35,18 @@ const NO_NOTIFICATIONS = {
 };
 
 
+// מסכים עם כותרת משלהם, שבהם לא מוצגת שורת הברכה
+const SCREENS_WITHOUT_TAGLINE = ['notifications', 'friends'];
+
+// US 263 – מסך החברים רחב יותר, כדי ששני הטורים ייכנסו זה לצד זה
+const friendsContent = {
+  ...styles.content,
+  maxWidth: '1080px',
+  boxSizing: 'border-box',
+  padding: '28px 20px 40px'
+};
+
+
 function App() {
   // הטוקן נשמר בזיכרון האפליקציה בלבד ואינו נכתב לאחסון הדפדפן
   const [session, setSession] = useState(null);
@@ -210,8 +222,10 @@ function App() {
         onOpenProfile={() => setScreen('profile')}
       />
 
-      <main style={styles.content}>
-        {screen !== 'notifications' && (
+      <main
+        style={screen === 'friends' ? friendsContent : styles.content}
+      >
+        {!SCREENS_WITHOUT_TAGLINE.includes(screen) && (
           <p style={styles.tagline}>{session.message}</p>
         )}
 

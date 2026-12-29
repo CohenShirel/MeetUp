@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 
-import styles from '../styles';
+import friendsStyles from '../friendsStyles';
 import Avatar from './Avatar';
+import FriendsPanel from './FriendsPanel';
 
 
 // US 94 / Task 229 – בקשות חברות שהתקבלו, עם אישור ודחייה
@@ -36,57 +37,36 @@ function ReceivedFriendRequests({ requests, isLoading, error, onRespond }) {
 
 
   return (
-    <section style={styles.wideCard}>
-      <h2 style={styles.sectionTitle}>
-        בקשות חברות שהתקבלו
-        {requests.length > 0 && (
-          <span style={{ ...styles.badge, marginRight: '8px' }}>
-            {requests.length}
-          </span>
-        )}
-      </h2>
+    <FriendsPanel title="בקשות שהתקבלו" count={requests.length} highlight>
+      {isLoading && (
+        <p style={friendsStyles.placeholder}>טוען את הבקשות...</p>
+      )}
 
-      <p style={styles.sectionSubtitle}>
-        אפשר לאשר בקשה ולהוסיף את השולחת לרשימת החברים, או לדחות אותה
-      </p>
-
-      {isLoading && <p style={styles.muted}>טוען את הבקשות...</p>}
-
-      {error && <p style={styles.errorText}>{error}</p>}
+      {error && <p style={friendsStyles.error}>{error}</p>}
 
       {!isLoading && !error && requests.length === 0 && (
-        <p style={styles.muted}>אין בקשות חברות שממתינות לך.</p>
+        <p style={friendsStyles.placeholder}>אין בקשות שמחכות לך.</p>
       )}
 
       {requests.map((request) => {
         const isBusy = busyId === request.id;
+        const opacity = busyId !== null ? 0.6 : 1;
 
         return (
-          <div key={request.id} style={styles.resultCard}>
-            <Avatar fullName={request.sender.full_name} />
+          <div key={request.id} style={friendsStyles.row}>
+            <Avatar fullName={request.sender.full_name} size={36} />
 
             {/* קריטריון 2: פרטי המשתמשת ששלחה את הבקשה */}
-            <div style={{ flex: 1 }}>
-              <p style={styles.detailRow}>
-                <strong>{request.sender.full_name}</strong>
-                {request.sender.username && (
-                  <span style={styles.muted}> · @{request.sender.username}</span>
-                )}
-              </p>
-
-              <p style={{ ...styles.detailRow, ...styles.muted }}>
-                {request.sender.email}
-              </p>
+            <div style={friendsStyles.details}>
+              <p style={friendsStyles.name}>{request.sender.full_name}</p>
+              <p style={friendsStyles.email}>{request.sender.email}</p>
             </div>
 
-            <div style={receivedStyles.actions}>
+            <div style={{ display: 'flex', gap: '8px' }}>
               <button
                 type="button"
                 disabled={busyId !== null}
-                style={{
-                  ...receivedStyles.accept,
-                  opacity: busyId !== null ? 0.6 : 1
-                }}
+                style={{ ...friendsStyles.primaryButton, opacity }}
                 onClick={() => respond(request, 'accept')}
               >
                 {isBusy ? '...' : 'אישור'}
@@ -95,10 +75,7 @@ function ReceivedFriendRequests({ requests, isLoading, error, onRespond }) {
               <button
                 type="button"
                 disabled={busyId !== null}
-                style={{
-                  ...styles.ghostButton,
-                  opacity: busyId !== null ? 0.6 : 1
-                }}
+                style={{ ...friendsStyles.secondaryButton, opacity }}
                 onClick={() => respond(request, 'reject')}
               >
                 דחייה
@@ -111,33 +88,13 @@ function ReceivedFriendRequests({ requests, isLoading, error, onRespond }) {
       {message && (
         <p
           aria-live="polite"
-          style={isError ? styles.errorText : styles.successText}
+          style={isError ? friendsStyles.error : friendsStyles.success}
         >
           {message}
         </p>
       )}
-    </section>
+    </FriendsPanel>
   );
 }
-
-
-const receivedStyles = {
-  actions: {
-    display: 'flex',
-    gap: '8px',
-    marginRight: 'auto'
-  },
-
-  accept: {
-    padding: '9px 18px',
-    border: 'none',
-    borderRadius: '10px',
-    background: 'linear-gradient(270deg, #9333ea 0%, #4f46e5 100%)',
-    color: '#ffffff',
-    fontSize: '14px',
-    fontWeight: 'bold',
-    cursor: 'pointer'
-  }
-};
 
 export default ReceivedFriendRequests;
