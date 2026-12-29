@@ -1,6 +1,7 @@
 """כל הפניות לטבלת ההתראות (notifications).
 
 US 168 – שמירת התראה, רשימת ההתראות שלי וסימון כולן כנקראו.
+US 169 – סימון התראה אחת כנקראה.
 """
 
 from typing import Optional
@@ -89,3 +90,49 @@ def mark_all_read(user_id: str) -> None:
         print(f"Failed to mark notifications as read: {error}")
 
         raise DatabaseError("mark_all_read failed") from error
+
+
+def mark_read(notification_id: str, user_id: str) -> bool:
+    """US 169 – מסמן התראה אחת כנקראה.
+
+    העדכון מוגבל להתראות של המשתמשת המחוברת, ולכן מזהה של התראה
+    של משתמשת אחרת אינו מעדכן דבר ומחזיר False.
+    """
+
+    try:
+        result = (
+            database.get_client()
+            .table("notifications")
+            .update({"is_read": True})
+            .eq("id", str(notification_id))
+            .eq("user_id", str(user_id))
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to mark a notification as read: {error}")
+
+        raise DatabaseError("mark_read failed") from error
+
+    return bool(result.data)
+
+
+def unread_count(user_id: str) -> int:
+    """US 169 – מספר ההתראות שלי שעדיין לא נקראו."""
+
+    try:
+        result = (
+            database.get_client()
+            .table("notifications")
+            .select("id")
+            .eq("user_id", str(user_id))
+            .eq("is_read", False)
+            .execute()
+        )
+
+    except Exception as error:
+        print(f"Failed to count unread notifications: {error}")
+
+        raise DatabaseError("unread_count failed") from error
+
+    return len(result.data or [])
