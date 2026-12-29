@@ -33,6 +33,35 @@ def _reject_other_identity(
             detail=message
         )
 
+def _count_group_members(supabase, group: dict) -> int:
+    """סופר את חברות הקבוצה כולל היוצרת (ללא כפילויות)."""
+    members_result = (
+        supabase
+        .table("group_members")
+        .select("user_id")
+        .eq("group_id", str(group["id"]))
+        .execute()
+    )
+    member_ids = {str(group["owner_id"])}
+    for row in members_result.data or []:
+        member_ids.add(str(row["user_id"]))
+    return len(member_ids)
+
+
+def _count_group_events(supabase, group_id: str) -> int:
+    """סופר את האירועים שמשויכים לקבוצה."""
+    try:
+        events_result = (
+            supabase
+            .table("events")
+            .select("id")
+            .eq("group_id", str(group_id))
+            .execute()
+        )
+        return len(events_result.data or [])
+    except Exception:
+        # זמנית: אם עמודת group_id עדיין לא קיימת בטבלת events
+        return 0
 
 @router.post("/groups", status_code=status.HTTP_201_CREATED)
 def create_group(
@@ -101,26 +130,52 @@ def get_user_groups(
 
     try:
         supabase = database.get_client()
-        result = (
+        current_user_id = str(current_user["id"])
+
+        # 1. קבוצות שהמשתמשת יצרה
+        owned_result = (
             supabase
             .table("groups")
             .select("*")
-            .eq("owner_id", str(current_user["id"]))
+            .eq("owner_id", current_user_id)
             .execute()
         )
-        groups = result.data or []
-        for group in groups:
-            members_result = (
+        groups_by_id = {
+            str(group["id"]): group
+            for group in (owned_result.data or [])
+        }
+
+        # 2. קבוצות שהמשתמשת צורפה אליהן ב-group_members
+        memberships_result = (
+            supabase
+            .table("group_members")
+            .select("group_id")
+            .eq("user_id", current_user_id)
+            .execute()
+        )
+        member_group_ids = [
+            str(row["group_id"])
+            for row in (memberships_result.data or [])
+            if str(row["group_id"]) not in groups_by_id
+        ]
+
+        if member_group_ids:
+            joined_result = (
                 supabase
-                .table("group_members")
-                .select("user_id")
-                .eq("group_id", group["id"])
+                .table("groups")
+                .select("*")
+                .in_("id", member_group_ids)
                 .execute()
             )
-            member_ids = {str(group["owner_id"])}
-            for row in members_result.data or []:
-                member_ids.add(str(row["user_id"]))
-            group["members_count"] = len(member_ids)
+            for group in (joined_result.data or []):
+                groups_by_id[str(group["id"])] = group
+
+        groups = list(groups_by_id.values())
+
+        # 3. הוספת מספר חברות ומספר אירועים לכל קבוצה
+        for group in groups:
+            group["members_count"] = _count_group_members(supabase, group)
+            group["events_count"] = _count_group_events(supabase, group["id"])
 
         return groups
     except Exception as error:
@@ -155,6 +210,23 @@ def get_group_details(
             )
 
         group = result.data[0]
+        # חסימת גישה למי שאינה היוצרת ואינה חברה בקבוצה
+        current_user_id = str(current_user["id"])
+        if str(group["owner_id"]) != current_user_id:
+            membership = (
+                supabase
+                .table("group_members")
+                .select("id")
+                .eq("group_id", group_id)
+                .eq("user_id", current_user_id)
+                .limit(1)
+                .execute()
+            )
+            if not membership.data:
+                raise HTTPException(
+                    status_code=404,
+                    detail="הקבוצה לא נמצאה"
+                )
         owner_result = (
             supabase
             .table("users")
@@ -169,17 +241,9 @@ def get_group_details(
             else None
         )
 
-        members_result = (
-            supabase
-            .table("group_members")
-            .select("user_id")
-            .eq("group_id", group_id)
-            .execute()
-        )
-        member_ids = {str(group["owner_id"])}
-        for row in members_result.data or []:
-            member_ids.add(str(row["user_id"]))
-        group["members_count"] = len(member_ids)
+
+        group["members_count"] = _count_group_members(supabase, group)
+        group["events_count"] = _count_group_events(supabase, group_id)
 
         return group
 
