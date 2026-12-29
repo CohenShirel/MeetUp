@@ -230,6 +230,15 @@ export function updateEvent(eventId, changes, token) {
 }
 
 
+// US 117 – מחיקת אירוע לצמיתות (למארגנת בלבד)
+export function deleteEvent(eventId, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}`, {
+    method: 'DELETE',
+    token
+  });
+}
+
+
 // US 121 – הזמנת משתמשת רשומה לאירוע לפי המייל שלה (למארגנת בלבד)
 export function inviteToEvent(eventId, email, token) {
   return request(`/api/events/${encodeURIComponent(eventId)}/invitations`, {
