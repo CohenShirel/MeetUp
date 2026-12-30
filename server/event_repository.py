@@ -352,6 +352,31 @@ def update_event(event_id: str, changes: dict) -> Optional[dict]:
     return result.data[0] if result.data else None
 
 
+def cancel_event(event_id: str) -> Optional[dict]:
+    """US 116 – מעביר אירוע פעיל למצב "מבוטל", או מחזיר None אם כבר בוטל.
+
+    העדכון מותנה במצב הנוכחי, ולכן משתי בקשות במקביל רק אחת מצליחה.
+    """
+
+    try:
+        result = (
+            database.get_client()
+            .table("events")
+            .update({
+                "status": "cancelled",
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            })
+            .eq("id", str(event_id))
+            .eq("status", "active")
+            .execute()
+        )
+    except Exception as error:
+        print(f"Failed to cancel event: {error}")
+        raise DatabaseError("cancel_event failed") from error
+
+    return result.data[0] if result.data else None
+
+
 def list_by_ids(event_ids: list[str]) -> list[dict]:
     """US 125 – מחזיר אירועים לפי רשימת מזהים, מהחדש לישן."""
 

@@ -1,11 +1,13 @@
-"""בדיקות למחיקת אירוע (US 117)."""
+"""בדיקות לביטול אירוע (US 116) ולמחיקת אירוע (US 117)."""
 
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
-import database
+import invitation_repository
+from errors import DatabaseError
 
 
 SCHEMA = Path(__file__).parents[2] / "database" / "schema.sql"
@@ -56,6 +58,22 @@ def _my_event_ids(client, headers):
     return [event["id"] for event in response.json()]
 
 
+def _cancelled_messages(client, headers):
+    """הודעות הביטול במרכז ההתראות של המשתמשת."""
+
+    response = client.get("/api/notifications", headers=headers)
+
+    return [
+        notification["message"]
+        for notification in response.json()["notifications"]
+        if notification["type"] == "event_cancelled"
+    ]
+
+
+def _cancel(client, headers, event_id):
+    return client.post(f"/api/events/{event_id}/cancel", headers=headers)
+
+
 def _delete(client, headers, event_id):
     return client.delete(f"/api/events/{event_id}", headers=headers)
 
@@ -90,6 +108,153 @@ def event_id(client, auth_headers, guest_headers, pending_headers):
     _invite(client, auth_headers, new_id, "hila@example.com")
 
     return new_id
+
+
+# ---------------------------------------------------------------------------
+# US 116 – ביטול אירוע
+# ---------------------------------------------------------------------------
+
+def test_us116_ac2_ac3_organizer_still_sees_the_cancelled_event(
+    client, auth_headers, event_id
+):
+    """קריטריונים 2 ו-3: המצב "מבוטל", והמארגנת עדיין רואה את האירוע."""
+
+    response = _cancel(client, auth_headers, event_id)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled"
+    assert _get(client, auth_headers, event_id).json()["status"] == "cancelled"
+    assert _my_event_ids(client, auth_headers) == [event_id]
+
+
+def test_us116_ac4_ac6_invitees_lose_the_event(
+    client, auth_headers, guest_headers, pending_headers, event_id
+):
+    """קריטריונים 4 ו-6: האירוע נעלם גם למי שאישרה וגם למי שעוד לא."""
+
+    _cancel(client, auth_headers, event_id)
+
+    assert _get(client, guest_headers, event_id).status_code == 404
+    assert _my_event_ids(client, guest_headers) == []
+    assert client.get(
+        "/api/invitations/mine", headers=pending_headers
+    ).json() == []
+
+
+def test_us116_ac5_every_invitee_gets_one_notification(
+    client, auth_headers, guest_headers, pending_headers, event_id
+):
+    """קריטריון 5: התראה אחת לכל מוזמנת, גם למי שלא אישרה, ולא למארגנת."""
+
+    _cancel(client, auth_headers, event_id)
+
+    for headers in (guest_headers, pending_headers):
+        messages = _cancelled_messages(client, headers)
+
+        assert len(messages) == 1
+        assert "פיקניק בפארק" in messages[0]
+
+    assert _cancelled_messages(client, auth_headers) == []
+
+
+def test_us116_ac1_only_organizer_can_cancel(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 1: מוזמנת שאישרה מקבלת 403, והאירוע נשאר פעיל."""
+
+    assert _cancel(client, guest_headers, event_id).status_code == 403
+    assert _get(client, auth_headers, event_id).json()["status"] == "active"
+
+
+def test_us116_ac7_cancelled_event_cannot_be_edited(
+    client, auth_headers, event_id
+):
+    """קריטריון 7: אחרי הביטול גם המארגנת לא עורכת."""
+
+    _cancel(client, auth_headers, event_id)
+
+    response = client.patch(
+        f"/api/events/{event_id}", json={"name": "שם אחר"}, headers=auth_headers
+    )
+
+    assert response.status_code == 409
+
+
+def test_us116_ac8_cancelling_twice_is_rejected(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 8: הביטול סופי. ביטול חוזר נדחה ולא שולח התראה נוספת."""
+
+    _cancel(client, auth_headers, event_id)
+
+    assert _cancel(client, auth_headers, event_id).status_code == 409
+    assert len(_cancelled_messages(client, guest_headers)) == 1
+
+
+def test_us116_ac5_event_stays_active_when_invitees_cannot_be_loaded(
+    client, auth_headers, event_id, monkeypatch
+):
+    """קריטריון 5: לא מבטלים בלי לדעת למי להודיע. אפשר לנסות שוב."""
+
+    def fail(_event_id):
+        raise DatabaseError("list_by_event failed")
+
+    monkeypatch.setattr(invitation_repository, "list_by_event", fail)
+
+    assert _cancel(client, auth_headers, event_id).status_code == 500
+    assert _get(client, auth_headers, event_id).json()["status"] == "active"
+
+
+def test_us116_ac5_failed_notification_does_not_fail_the_cancel(
+    client, auth_headers, fake_database, event_id, monkeypatch
+):
+    """קריטריון 5: האירוע כבר בוטל, ולכן לא מחזירים שגיאה למארגנת."""
+
+    def fail(_values):
+        raise RuntimeError("insert failed")
+
+    monkeypatch.setattr(
+        fake_database.table("notifications"), "insert", fail
+    )
+
+    response = _cancel(client, auth_headers, event_id)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled"
+
+
+def test_us116_cancelled_event_creates_no_reminder(client, auth_headers):
+    """חיבור ל-US 168: רק האירוע שלא בוטל מייצר תזכורת."""
+
+    soon = datetime.now(timezone.utc) + timedelta(hours=12)
+
+    kept, cancelled = [
+        client.post(
+            "/api/events",
+            json={
+                "name": name,
+                "description": "נפגשות בפארק",
+                "fixed_datetime": soon.isoformat()
+            },
+            headers=auth_headers
+        ).json()["id"]
+        for name in ("פיקניק", "סרט")
+    ]
+    _cancel(client, auth_headers, cancelled)
+
+    response = client.get("/api/notifications", headers=auth_headers)
+
+    assert [
+        notification["target_id"]
+        for notification in response.json()["notifications"]
+        if notification["type"] == "event_reminder"
+    ] == [kept]
+
+
+def test_us116_cancel_requires_authentication(client, event_id):
+    """דרישת אבטחה: בלי טוקן מקבלים 401."""
+
+    assert client.post(f"/api/events/{event_id}/cancel").status_code == 401
 
 
 # ---------------------------------------------------------------------------
@@ -129,8 +294,7 @@ def test_us117_ac3_cancelled_event_can_be_deleted(
 ):
     """קריטריון 3 (וקריטריון 9 של US 116): אפשר למחוק גם אירוע שבוטל."""
 
-    for row in database.get_client().tables["events"].rows:
-        row["status"] = "cancelled"
+    _cancel(client, auth_headers, event_id)
 
     assert _delete(client, auth_headers, event_id).status_code == 204
     assert _my_event_ids(client, auth_headers) == []
