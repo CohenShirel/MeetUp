@@ -125,8 +125,11 @@ function EventInvitees({ token, eventId, canInvite }) {
         <p style={styles.muted}>האירוע בוטל, לא ניתן להזמין משתתפות.</p>
       )}
 
-      {error && <p style={styles.errorText}>{error}</p>}
-      {success && <p style={styles.successText}>{success}</p>}
+      {/* אחרי ביטול האירוע ההודעות על הזמנות כבר לא רלוונטיות */}
+      {canInvite && error && <p style={styles.errorText}>{error}</p>}
+      {canInvite && success && (
+        <p style={styles.successText}>{success}</p>
+      )}
 
       {loadError && <p style={styles.errorText}>{loadError}</p>}
       {!loadError && invitees === null && <p style={styles.muted}>טוענת...</p>}
