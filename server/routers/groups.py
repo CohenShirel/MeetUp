@@ -437,3 +437,66 @@ def invite_to_group(
             status_code=500,
             detail="הזמנת המשתמשת נכשלה"
         ) from error
+
+@router.delete("/groups/{group_id}/leave")
+def leave_group(
+    group_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """US 104 – עזיבת קבוצה (חברה רגילה, לא היוצרת)."""
+    current_user_id = str(current_user["id"])
+
+    try:
+        supabase = database.get_client()
+
+        # 1. בדיקה שהקבוצה קיימת
+        group_result = (
+            supabase
+            .table("groups")
+            .select("id, owner_id")
+            .eq("id", group_id)
+            .limit(1)
+            .execute()
+        )
+        if not group_result.data:
+            raise HTTPException(
+                status_code=404,
+                detail="הקבוצה לא נמצאה"
+            )
+
+        group = group_result.data[0]
+
+        # 2. בדיקה שהמשתמשת אינה היוצרת (owner_id)
+        if str(group["owner_id"]) == current_user_id:
+            raise HTTPException(
+                status_code=400,
+                detail="יוצרת הקבוצה לא יכולה לעזוב את הקבוצה"
+            )
+
+        # 3. מחיקת השורה מטבלת group_members (ורק אם היא באמת הייתה חברה)
+        delete_result = (
+            supabase
+            .table("group_members")
+            .delete()
+            .eq("group_id", group_id)
+            .eq("user_id", current_user_id)
+            .execute()
+        )
+        if not delete_result.data:
+            raise HTTPException(
+                status_code=404,
+                detail="משתמש זה לא חבר בקבוצה"
+            )
+
+        # 4. תשובת הצלחה
+        return {"message": "עזבת את הקבוצה בהצלחה"}
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        print(f"Failed to leave group: {error}")
+        raise HTTPException(
+            status_code=500,
+            detail="עזיבת הקבוצה נכשלה"
+        ) from error
