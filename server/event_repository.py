@@ -255,6 +255,30 @@ def list_votes(event_id: str) -> list[dict]:
         for row in (result.data or [])
     ]
 
+def list_user_names(user_ids: list[str]) -> dict[str, str]:
+    """US 180 – מחזיר מיפוי בין מזהה משתמשת לשם המלא שלה."""
+
+    unique_ids = list(dict.fromkeys(str(uid) for uid in user_ids if uid))
+    if not unique_ids:
+        return {}
+
+    try:
+        result = (
+            database.get_client()
+            .table("users")
+            .select("id, full_name")
+            .in_("id", unique_ids)
+            .execute()
+        )
+    except Exception as error:
+        print(f"Failed to list user names: {error}")
+        raise DatabaseError("list_user_names failed") from error
+
+    return {
+        str(row["id"]): str(row["full_name"])
+        for row in (result.data or [])
+        if row.get("full_name")
+    }
 
 def replace_user_votes(
     event_id: str, user_id: str, option_ids: list[str]
