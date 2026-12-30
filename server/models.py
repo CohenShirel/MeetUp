@@ -4,6 +4,7 @@ from typing import Annotated, Literal, Optional
 from datetime import datetime, timezone
 
 from pydantic import (
+    AwareDatetime,
     BaseModel,
     EmailStr,
     Field,
@@ -414,3 +415,15 @@ class PollVotesResponse(BaseModel):
     poll_closed_at: Optional[str] = None
     poll_options: list[PollOption] = Field(default_factory=list)
     selected_option_ids: list[str] = Field(default_factory=list)
+
+
+class DateOptionCreateRequest(BaseModel):
+    """US 182 – מועד שהמארגנת מוסיפה לסקר פתוח. חייב לכלול אזור זמן."""
+
+    option_datetime: AwareDatetime
+
+
+class FinalDateRequest(BaseModel):
+    """US 182 – האפשרות שנבחרה כמועד הסופי של האירוע."""
+
+    option_id: str
