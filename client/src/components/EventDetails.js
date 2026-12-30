@@ -126,10 +126,18 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
   );
 
 
-  // אחרי פעולה שהצליחה: האירוע המעודכן, בלי שגיאה מפעולה קודמת
+  // אחרי פעולה שהצליחה: האירוע המעודכן, בלי הודעות מפעולה קודמת.
+  // מועד שכבר לא בסקר לא נשאר מסומן, אחרת השרת דוחה כל הצבעה (422)
   const showEvent = (updatedEvent) => {
+    const optionIds = (updatedEvent.poll_options || []).map(({ id }) => id);
+
     setEvent(updatedEvent);
     setError(null);
+    setVoteError('');
+    setVoteMessage('');
+    setSelectedOptionIds((current) =>
+      current.filter((id) => optionIds.includes(id))
+    );
   };
 
 
