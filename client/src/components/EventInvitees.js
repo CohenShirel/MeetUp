@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 
+import ConfirmDialog from './ConfirmDialog';
 import FriendPicker from './FriendPicker';
 import styles from '../styles';
-import { fetchEventInvitees, inviteToEvent } from '../api';
+import { fetchEventInvitees, inviteToEvent, removeInvitee } from '../api';
 
 
 const STATUS_LABELS = {
@@ -12,6 +13,7 @@ const STATUS_LABELS = {
 
 
 // US 121 – המוזמנות לאירוע: הזמנה מתוך החברים או לפי מייל, ורשימת המוזמנות.
+// US 127 – הסרה מהרשימה. canInvite הוא false באירוע מבוטל, ואז אין גם הסרה.
 // מוצג רק למארגנת (השרת גם בודק, ומחזיר 403 לכל אחת אחרת).
 function EventInvitees({ token, eventId, canInvite }) {
   const [invitees, setInvitees] = useState(null);
@@ -20,6 +22,8 @@ function EventInvitees({ token, eventId, canInvite }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [sending, setSending] = useState(false);
+  // המוזמנת שהמארגנת ביקשה להסיר, עד לאישור בחלון
+  const [removing, setRemoving] = useState(null);
 
 
   useEffect(() => {
@@ -59,6 +63,27 @@ function EventInvitees({ token, eventId, canInvite }) {
     if (await invite(email.trim())) {
       setEmail('');
     }
+  };
+
+
+  // US 127 קריטריון 3: הרשימה מתעדכנת מיד, ומי שהוסרה מוצעת שוב להזמנה
+  const remove = async () => {
+    try {
+      await removeInvitee(eventId, removing.user_id, token);
+
+    } catch (requestError) {
+      // 404: היא כבר לא ברשימה, למשל אחרי הסרה בטאב אחר
+      if (requestError.status !== 404) {
+        throw requestError;
+      }
+    }
+
+    setInvitees((current) =>
+      current.filter((invitee) => invitee.user_id !== removing.user_id)
+    );
+    setError('');
+    setSuccess(`${removing.full_name} הוסרה מהאירוע.`);
+    setRemoving(null);
   };
 
 
@@ -116,17 +141,44 @@ function EventInvitees({ token, eventId, canInvite }) {
             {invitee.full_name}{' '}
             <span style={styles.muted}>{invitee.email}</span>
           </span>
-          <span
-            style={
-              invitee.status === 'accepted'
-                ? styles.acceptedBadge
-                : styles.pendingBadge
-            }
-          >
-            {STATUS_LABELS[invitee.status]}
+          <span style={styles.inviteeActions}>
+            <span
+              style={
+                invitee.status === 'accepted'
+                  ? styles.acceptedBadge
+                  : styles.pendingBadge
+              }
+            >
+              {STATUS_LABELS[invitee.status]}
+            </span>
+
+            {/* US 127 קריטריון 9: אין הסרה באירוע שבוטל */}
+            {canInvite && (
+              <button
+                style={styles.ghostButton}
+                type="button"
+                aria-label={`הסרת ${invitee.full_name}`}
+                onClick={() => setRemoving(invitee)}
+              >
+                הסרה
+              </button>
+            )}
           </span>
         </div>
       ))}
+
+      {removing && (
+        <ConfirmDialog
+          title={`להסיר את ${removing.full_name} מהאירוע?`}
+          message={
+            'האירוע ייעלם אצלה מיד. אם היא הצביעה בסקר המועדים, ' +
+            'ההצבעה שלה תימחק. אפשר להזמין אותה שוב.'
+          }
+          confirmLabel="הסרה מהאירוע"
+          onConfirm={remove}
+          onClose={() => setRemoving(null)}
+        />
+      )}
     </div>
   );
 }
