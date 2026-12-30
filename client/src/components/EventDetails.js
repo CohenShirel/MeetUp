@@ -4,23 +4,48 @@ import EventActions from './EventActions';
 import EventInvitees from './EventInvitees';
 import styles from '../styles';
 import { pick } from '../texts';
-import { fetchEvent } from '../api';
+import { fetchEvent, savePollVotes } from '../api';
 
 
 // 404: האירוע לא קיים, או שאין אליו גישה (event_access.event_not_found)
 const isNotFound = (error) => Boolean(error) && error.status === 404;
 
+const formatDateTime = (value) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString('he-IL', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+};
+
 
 // US 113 – עמוד פרטי אירוע
 // US 126 – רק המארגנת ומי שאישרה הזמנה רואות אותו. לכל השאר השרת מחזיר 404
+// US 179 (268) – הצבעה בסקר מועדים
 function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
   const [event, setEvent] = useState(null);
   const [error, setError] = useState(null);
 
+  const [selectedOptionIds, setSelectedOptionIds] = useState([]);
+  const [voteSaving, setVoteSaving] = useState(false);
+  const [voteError, setVoteError] = useState('');
+  const [voteMessage, setVoteMessage] = useState('');
+
 
   useEffect(() => {
     fetchEvent(eventId, token)
-      .then(setEvent)
+      .then((data) => {
+        setEvent(data);
+        const initialVotes = (data.poll_options || [])
+          .filter((option) => option.selected_by_me)
+          .map((option) => option.id);
+        setSelectedOptionIds(initialVotes);
+      })
       .catch(setError);
   }, [eventId, token]);
 
@@ -32,6 +57,74 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
     }
     setError(requestError);
   };
+
+  const toggleOption = (optionId) => {
+    setVoteMessage('');
+    setVoteError('');
+    setSelectedOptionIds((prev) =>
+      prev.includes(optionId)
+        ? prev.filter((id) => id !== optionId)
+        : [...prev, optionId]
+    );
+  };
+
+  const handleSaveVotes = async () => {
+    if (!event) return;
+
+    const hadVotes = (event.poll_options || []).some(
+      (option) => option.selected_by_me
+    );
+
+    if (selectedOptionIds.length === 0 && !hadVotes) {
+      setVoteMessage('');
+      setVoteError('יש לבחור לפחות מועד אחד להצבעה');
+      return;
+    }
+
+    setVoteSaving(true);
+    setVoteError('');
+    setVoteMessage('');
+
+    try {
+      const result = await savePollVotes(event.id, selectedOptionIds, token);
+      const updatedOptions = result.poll_options || [];
+
+      setEvent((prev) => ({
+        ...prev,
+        poll_options: updatedOptions,
+        poll_closed_at: result.poll_closed_at ?? prev.poll_closed_at
+      }));
+      setSelectedOptionIds(
+        updatedOptions
+          .filter((option) => option.selected_by_me)
+          .map((option) => option.id)
+      );
+      setVoteMessage(
+        selectedOptionIds.length === 0
+          ? 'ההצבעות שלך הוסרו'
+          : 'ההצבעה נשמרה בהצלחה'
+      );
+    } catch (requestError) {
+      // US 126 – 404: הגישה נשללה או שהאירוע נמחק, ולכן מסתירים את הפרטים
+      if (isNotFound(requestError)) {
+        showError(requestError);
+      } else {
+        setVoteError(requestError.message || 'לא הצלחנו לשמור את ההצבעה');
+      }
+    } finally {
+      setVoteSaving(false);
+    }
+  };
+
+  const isPoll = event?.date_mode === 'poll';
+  const pollOptions = event?.poll_options || [];
+  const isPollClosed = Boolean(
+    event && (
+      event.status === 'cancelled' ||
+      event.poll_closed_at ||
+      (event.poll_deadline && new Date(event.poll_deadline) <= new Date())
+    )
+  );
 
 
   return (
@@ -88,6 +181,65 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
           <div style={styles.pageSpacer} />
 
           <p style={styles.eventDescription}>{event.description}</p>
+
+          {/* US 179 (268) – הצבעה בסקר מועדים */}
+          {isPoll && pollOptions.length > 0 && (
+            <div style={{ marginTop: '20px', marginBottom: '20px' }}>
+              <h3 style={styles.label}>סקר תאריכים</h3>
+              {event.poll_deadline && (
+                <p style={styles.muted}>
+                  דד-ליין להצבעה: {formatDateTime(event.poll_deadline)}
+                  {isPollClosed ? ' (הסקר סגור)' : ''}
+                </p>
+              )}
+
+              <div style={{ marginTop: '12px', display: 'grid', gap: '8px' }}>
+                {pollOptions.map((option) => (
+                  <label
+                    key={option.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '10px 12px',
+                      border: '1px solid #d9d9e3',
+                      borderRadius: '10px',
+                      cursor: isPollClosed ? 'default' : 'pointer'
+                    }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <input
+                        type="checkbox"
+                        checked={selectedOptionIds.includes(option.id)}
+                        disabled={isPollClosed || voteSaving}
+                        onChange={() => toggleOption(option.id)}
+                      />
+                      <span>{formatDateTime(option.option_datetime)}</span>
+                    </span>
+                    <span style={styles.muted}>
+                      {option.vote_count} {option.vote_count === 1 ? 'קול' : 'קולות'}
+                    </span>
+                  </label>
+                ))}
+              </div>
+
+              {!isPollClosed && (
+                <button
+                  style={{ ...styles.primaryButton, marginTop: '12px' }}
+                  type="button"
+                  disabled={voteSaving}
+                  onClick={handleSaveVotes}
+                >
+                  {voteSaving ? 'שומרת הצבעה...' : 'שמירת הצבעה'}
+                </button>
+              )}
+
+              {voteMessage && (
+                <p style={{ color: '#1b6e3c', marginTop: '8px' }}>{voteMessage}</p>
+              )}
+              {voteError && <p style={styles.errorText}>{voteError}</p>}
+            </div>
+          )}
 
           {/* US 121 – המארגנת מזמינה ורואה את המוזמנות. אין הזמנות לאירוע מבוטל */}
           {event.is_organizer && (

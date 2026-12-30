@@ -213,6 +213,14 @@ export function fetchEvent(eventId, token) {
   return request(`/api/events/${encodeURIComponent(eventId)}`, { token });
 }
 
+// US 179 (268) – שמירת ההצבעות שלי בסקר תאריכים
+export function savePollVotes(eventId, optionIds, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}/votes`, {
+    method: 'PUT',
+    body: { option_ids: optionIds },
+    token
+  });
+}
 
 // US 114 – הקבוצות שאני חברה בהן (לשיוך אירוע לקבוצות)
 export function fetchGroupsIBelongTo(token) {
