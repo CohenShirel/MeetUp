@@ -1,4 +1,4 @@
-"""סיפורי משתמש 113–119, 178, 179, 181: יצירה, צפייה, עריכה, מיקום, מועדים והצבעה בסקר."""
+"""סיפורי משתמש 113–119, 178, 179, 181: יצירה, צפייה, עריכה, מחיקה, מיקום, מועדים והצבעה בסקר."""
 
 from datetime import datetime, timezone
 
@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 import event_repository
 import group_repository
+import salutation
 from errors import DatabaseError
 from event_access import (
     database_error,
@@ -155,7 +156,11 @@ def create_event(
         if any(gid not in my_group_ids for gid in group_ids):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="אפשר לשייך אירוע רק לקבוצות שאת חברה בהן"
+                detail=salutation.pick(
+                    current_user.get("salutation"),
+                    "אפשר לשייך אירוע רק לקבוצות שאת חברה בהן",
+                    "אפשר לשייך אירוע רק לקבוצות שאתה חבר בהן"
+                )
             )
 
         event = event_repository.create_event(
@@ -272,6 +277,31 @@ def update_event(
         raise database_error() from error
 
     return _to_details(updated, current_user, groups, options, poll_options)
+
+
+# ---------------------------------------------------------------------------
+# US 117 – מחיקת אירוע
+# ---------------------------------------------------------------------------
+
+@router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_event(
+    event_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """מוחק את האירוע לצמיתות, עם כל מה ששייך אליו."""
+
+    # קריטריון 1: רק המארגנת.
+    # קריטריונים 2 ו-3: מותר גם אחרי שנשלחו הזמנות וגם אחרי ביטול, ולכן
+    # אין כאן require_active. חסימה בגלל תשלומים ששולמו שייכת ל-US 154
+    event = require_organizer(event_id, current_user)
+
+    try:
+        # קריטריון 4: ההזמנות, השיוך לקבוצות, המועדים וההצבעות נמחקים איתו
+        # ב-DB (on delete cascade), וכל פנייה אליו מחזירה מעכשיו 404
+        event_repository.delete_event(event["id"])
+
+    except DatabaseError as error:
+        raise database_error() from error
 
 
 # ---------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 """US 168 – התראות: הרשימה שלי וסימון כולן כנקראו.
+US 169 – סימון התראה אחת כנקראה בלחיצה עליה.
 
 שני הנתיבים פועלים רק על ההתראות של המשתמשת המחוברת, לפי הטוקן.
 """
@@ -58,3 +59,36 @@ def read_all_notifications(current_user: dict = Depends(get_current_user)):
         ) from error
 
     return {"unread_count": 0}
+
+
+@router.post("/{notification_id}/read", response_model=NotificationsRead)
+def read_notification(
+    notification_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """US 169 – מסמן התראה אחת כנקראה, ומחזיר את מונה הלא-נקראות המעודכן.
+
+    הסימון מתבצע רק על התראה של המשתמשת המחוברת. מזהה שאינו קיים,
+    או התראה של משתמשת אחרת, מחזירים 404 ואינם מגלים אם ההתראה קיימת.
+    """
+
+    try:
+        updated = notification_repository.mark_read(
+            notification_id, current_user["id"]
+        )
+
+        if not updated:
+            raise HTTPException(
+                status_code=404,
+                detail="ההתראה לא נמצאה"
+            )
+
+        unread = notification_repository.unread_count(current_user["id"])
+
+    except DatabaseError as error:
+        raise HTTPException(
+            status_code=500,
+            detail="עדכון ההתראה נכשל"
+        ) from error
+
+    return {"unread_count": unread}

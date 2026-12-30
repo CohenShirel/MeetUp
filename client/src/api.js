@@ -237,6 +237,16 @@ export function updateEvent(eventId, changes, token) {
   });
 }
 
+
+// US 117 – מחיקת אירוע לצמיתות (למארגנת בלבד)
+export function deleteEvent(eventId, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}`, {
+    method: 'DELETE',
+    token
+  });
+}
+
+
 // US 121 – הזמנת משתמשת רשומה לאירוע לפי המייל שלה (למארגנת בלבד)
 export function inviteToEvent(eventId, email, token) {
   return request(`/api/events/${encodeURIComponent(eventId)}/invitations`, {
@@ -252,6 +262,15 @@ export function fetchEventInvitees(eventId, token) {
   return request(
     `/api/events/${encodeURIComponent(eventId)}/invitations`,
     { token }
+  );
+}
+
+
+// US 127 – הסרת מוזמנת מהאירוע (למארגנת בלבד). הגישה שלה נשללת מיד
+export function removeInvitee(eventId, userId, token) {
+  return request(
+    `/api/events/${encodeURIComponent(eventId)}/invitations/${encodeURIComponent(userId)}`,
+    { method: 'DELETE', token }
   );
 }
 
@@ -280,4 +299,13 @@ export function fetchNotifications(token) {
 // US 168 – סימון כל ההתראות שלי כנקראו
 export function markAllNotificationsRead(token) {
   return request('/api/notifications/read-all', { method: 'POST', token });
+}
+
+
+// US 169 – סימון התראה אחת כנקראה, בלחיצה עליה
+export function markNotificationRead(notificationId, token) {
+  return request(`/api/notifications/${notificationId}/read`, {
+    method: 'POST',
+    token
+  });
 }

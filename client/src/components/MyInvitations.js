@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 
 import styles from '../styles';
+import { pick } from '../texts';
 import { acceptInvitation, fetchMyInvitations } from '../api';
 
 
 // US 125 – ההזמנות שלי שממתינות לאישור.
 // לפני האישור רואים רק את שם האירוע ואת שם המארגנת (קריטריון 6).
 // אחרי האישור עוברים מיד לעמוד האירוע (קריטריון 4).
-function MyInvitations({ token, onAccepted }) {
+function MyInvitations({ token, salutation, onAccepted }) {
   const [invitations, setInvitations] = useState(null);
   const [error, setError] = useState('');
   const [acceptingId, setAcceptingId] = useState(null);
@@ -53,7 +54,11 @@ function MyInvitations({ token, onAccepted }) {
     <section style={{ ...styles.wideCard, marginBottom: '24px' }}>
       <h2 style={styles.sectionTitle}>ההזמנות שלי</h2>
       <p style={{ ...styles.muted, marginTop: 0 }}>
-        אחרי האישור האירוע ייפתח בפנייך ויופיע ברשימת האירועים שלך
+        {pick(
+          salutation,
+          'אחרי האישור האירוע ייפתח בפנייך ויופיע ברשימת האירועים שלך',
+          'אחרי האישור האירוע ייפתח בפניך ויופיע ברשימת האירועים שלך'
+        )}
       </p>
 
       {error && <p style={styles.errorText}>{error}</p>}

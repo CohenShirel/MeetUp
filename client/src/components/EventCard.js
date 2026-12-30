@@ -1,10 +1,11 @@
 import React from 'react';
 
 import styles from '../styles';
+import { pick } from '../texts';
 
 
 // US 136 – כרטיס אירוע אחד ברשימת האירועים שלי
-function EventCard({ event, onOpen }) {
+function EventCard({ event, salutation, onOpen }) {
   // קריטריון 5: מועד סופי מוצג כתאריך ושעה
   const scheduled = event.scheduled_at
     ? new Date(event.scheduled_at)
@@ -23,7 +24,9 @@ function EventCard({ event, onOpen }) {
         <span style={cardStyles.name}>{event.name}</span>
 
         <span style={styles.badge}>
-          {event.is_organizer ? 'מארגנת' : 'משתתפת'}
+          {event.is_organizer
+            ? pick(salutation, 'מארגנת', 'מארגן')
+            : pick(salutation, 'משתתפת', 'משתתף')}
         </span>
 
         {event.status === 'cancelled' && (

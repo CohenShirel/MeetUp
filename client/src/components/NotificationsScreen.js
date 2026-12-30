@@ -133,7 +133,7 @@ function Icon({ path, size }) {
 }
 
 
-function NotificationCard({ notification, now }) {
+function NotificationCard({ notification, now, onOpen }) {
   const kind = KINDS[notification.type] || {
     label: 'התראה',
     background: '#f3eaff',
@@ -142,11 +142,26 @@ function NotificationCard({ notification, now }) {
   };
   const isNew = !notification.is_read;
 
+  // US 169 – לחיצה על ההתראה מסמנת אותה כנקראה ומעבירה למסך היעד
+  const open = () => onOpen && onOpen(notification);
+
+  const openWithKeyboard = (keyEvent) => {
+    if (keyEvent.key === 'Enter' || keyEvent.key === ' ') {
+      keyEvent.preventDefault();
+      open();
+    }
+  };
+
   return (
     <article
+      role="button"
+      tabIndex={0}
+      onClick={open}
+      onKeyDown={openWithKeyboard}
       style={{
         ...screenStyles.card,
-        ...(isNew ? screenStyles.newCard : {})
+        ...(isNew ? screenStyles.newCard : {}),
+        cursor: 'pointer'
       }}
     >
       <span
@@ -188,7 +203,8 @@ function NotificationsScreen({
   unreadCount,
   isLoading,
   error,
-  onMarkAllRead
+  onMarkAllRead,
+  onOpenNotification
 }) {
   const [onlyUnread, setOnlyUnread] = useState(false);
   const [isMarking, setIsMarking] = useState(false);
@@ -299,6 +315,7 @@ function NotificationsScreen({
               key={notification.id}
               notification={notification}
               now={now}
+              onOpen={onOpenNotification}
             />
           ))}
         </div>

@@ -438,12 +438,19 @@ const styles = {
 
   inviteeRow: {
     display: 'flex',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: '8px',
     padding: '8px 0',
     borderTop: '1px solid #eef0f6',
     fontSize: '15px'
+  },
+
+  inviteeActions: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px'
   },
 
   pendingBadge: {
