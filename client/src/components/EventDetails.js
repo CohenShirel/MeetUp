@@ -105,7 +105,12 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
           : 'ההצבעה נשמרה בהצלחה'
       );
     } catch (requestError) {
-      setVoteError(requestError.message || 'לא הצלחנו לשמור את ההצבעה');
+      // US 126 – 404: הגישה נשללה או שהאירוע נמחק, ולכן מסתירים את הפרטים
+      if (isNotFound(requestError)) {
+        showError(requestError);
+      } else {
+        setVoteError(requestError.message || 'לא הצלחנו לשמור את ההצבעה');
+      }
     } finally {
       setVoteSaving(false);
     }
