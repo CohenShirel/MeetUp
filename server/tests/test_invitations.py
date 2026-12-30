@@ -814,3 +814,225 @@ def test_us125_my_pending_invitations_require_authentication(client):
     """דרישת אבטחה: בלי טוקן מקבלים 401."""
 
     assert client.get("/api/invitations/mine").status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# US 127 – הסרת מוזמנת מהאירוע
+# ---------------------------------------------------------------------------
+
+def _remove(client, headers, event_id, user_id):
+    return client.delete(
+        f"/api/events/{event_id}/invitations/{user_id}", headers=headers
+    )
+
+
+def _invitee_emails(client, headers, event_id):
+    response = client.get(
+        f"/api/events/{event_id}/invitations", headers=headers
+    )
+
+    return [row["email"] for row in response.json()]
+
+
+def test_us127_ac3_organizer_removes_only_the_chosen_invitee(
+    client, auth_headers, guest_headers, stranger_headers, event_id
+):
+    """קריטריון 3: המוזמנת יורדת מהרשימה, והאחרות נשארות."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    _invite(client, auth_headers, event_id, "hila@example.com")
+
+    response = _remove(
+        client, auth_headers, event_id, _user_id(client, guest_headers)
+    )
+
+    assert response.status_code == 204
+    assert _invitee_emails(client, auth_headers, event_id) == [
+        "hila@example.com"
+    ]
+
+
+def test_us127_ac5_ac6_ac7_removed_invitee_loses_access_immediately(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריונים 5–7: גם מי שכבר אישרה לא רואה את האירוע, גם לא ברשימה."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    _accept(client, guest_headers, event_id)
+
+    _remove(client, auth_headers, event_id, _user_id(client, guest_headers))
+
+    view = client.get(f"/api/events/{event_id}", headers=guest_headers)
+
+    assert view.status_code == 404
+    assert view.json()["detail"] == "האירוע לא נמצא"
+    assert client.get("/api/me/events", headers=guest_headers).json() == []
+    # ההזמנה נמחקה, ולכן אי אפשר לאשר אותה שוב ולחזור לאירוע
+    assert _accept(client, guest_headers, event_id).status_code == 404
+
+
+def test_us127_ac4_invited_again_must_accept_again(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 4: אפשר להזמין שוב, והגישה נפתחת רק אחרי אישור חדש."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    _accept(client, guest_headers, event_id)
+    _remove(client, auth_headers, event_id, _user_id(client, guest_headers))
+
+    again = _invite(client, auth_headers, event_id, "yael@example.com")
+
+    assert again.status_code == 201
+    assert again.json()["status"] == "pending"
+    assert client.get(
+        f"/api/events/{event_id}", headers=guest_headers
+    ).status_code == 404
+
+
+def test_us127_ac1_only_organizer_can_remove(
+    client, auth_headers, guest_headers, stranger_headers, event_id
+):
+    """קריטריון 1: מוזמנת שאישרה ומשתמשת אחרת מקבלות 403, והרשימה לא משתנה."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    _accept(client, guest_headers, event_id)
+    guest_id = _user_id(client, guest_headers)
+
+    assert _remove(
+        client, guest_headers, event_id, guest_id
+    ).status_code == 403
+    assert _remove(
+        client, stranger_headers, event_id, guest_id
+    ).status_code == 403
+    assert _invitee_emails(client, auth_headers, event_id) == [
+        "yael@example.com"
+    ]
+
+
+def test_us127_ac9_cannot_remove_after_cancel(
+    client, auth_headers, guest_headers, event_id
+):
+    """קריטריון 9: רשימת המוזמנות של אירוע מבוטל לא משתנה."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    _cancel_directly(event_id)
+
+    response = _remove(
+        client, auth_headers, event_id, _user_id(client, guest_headers)
+    )
+
+    assert response.status_code == 409
+    assert _invitee_emails(client, auth_headers, event_id) == [
+        "yael@example.com"
+    ]
+
+
+def _create_poll_with_votes(client, auth_headers, guest_headers):
+    """אירוע עם סקר, שהמארגנת והמוזמנת הצביעו בו לאותו מועד."""
+
+    event_id = _create_event(
+        client,
+        auth_headers,
+        date_mode="poll",
+        poll_deadline="2030-01-01T10:00:00Z",
+        date_options=["2030-01-02T10:00:00Z", "2030-01-03T10:00:00Z"]
+    )
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    _accept(client, guest_headers, event_id)
+
+    event = client.get(f"/api/events/{event_id}", headers=auth_headers).json()
+    option_id = event["poll_options"][0]["id"]
+
+    for headers in (auth_headers, guest_headers):
+        client.put(
+            f"/api/events/{event_id}/votes",
+            json={"option_ids": [option_id]},
+            headers=headers
+        )
+
+    assert _vote_counts(client, auth_headers, event_id) == [2, 0]
+
+    return event_id
+
+
+def _vote_counts(client, headers, event_id):
+    event = client.get(f"/api/events/{event_id}", headers=headers).json()
+
+    return [option["vote_count"] for option in event["poll_options"]]
+
+
+def test_us127_removed_invitee_votes_are_deleted(
+    client, auth_headers, guest_headers
+):
+    """ההצבעות של מי שהוסרה לא נספרות יותר, ושל האחרות נשארות."""
+
+    event_id = _create_poll_with_votes(client, auth_headers, guest_headers)
+
+    _remove(client, auth_headers, event_id, _user_id(client, guest_headers))
+
+    assert _vote_counts(client, auth_headers, event_id) == [1, 0]
+
+
+def test_us127_failed_removal_can_be_repeated(
+    client, auth_headers, guest_headers, monkeypatch
+):
+    """כישלון במחיקת ההצבעות משאיר את המוזמנת ברשימה, ואפשר להסיר שוב."""
+
+    import event_repository
+    from errors import DatabaseError
+
+    event_id = _create_poll_with_votes(client, auth_headers, guest_headers)
+    guest_id = _user_id(client, guest_headers)
+
+    def fail(*_args):
+        raise DatabaseError("replace_user_votes failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(event_repository, "replace_user_votes", fail)
+
+        assert _remove(
+            client, auth_headers, event_id, guest_id
+        ).status_code == 500
+
+    assert _invitee_emails(client, auth_headers, event_id) == [
+        "yael@example.com"
+    ]
+    assert _remove(
+        client, auth_headers, event_id, guest_id
+    ).status_code == 204
+    assert _vote_counts(client, auth_headers, event_id) == [1, 0]
+
+
+def test_us127_remove_twice_returns_404(
+    client, auth_headers, guest_headers, event_id
+):
+    """מקרה קצה: מי שלא ברשימה (או כבר הוסרה)."""
+
+    _invite(client, auth_headers, event_id, "yael@example.com")
+    guest_id = _user_id(client, guest_headers)
+
+    assert _remove(
+        client, auth_headers, event_id, guest_id
+    ).status_code == 204
+    assert _remove(
+        client, auth_headers, event_id, guest_id
+    ).status_code == 404
+
+
+@pytest.mark.parametrize("user_id", ["abc", "0", str(2**63)])
+def test_us127_invalid_user_id_is_rejected(
+    client, auth_headers, event_id, user_id
+):
+    """מקרה קצה: מזהה שאינו bigint חוקי נעצר בוולידציה ולא מגיע ל-DB."""
+
+    assert _remove(
+        client, auth_headers, event_id, user_id
+    ).status_code == 422
+
+
+def test_us127_remove_requires_authentication(client, event_id):
+    """דרישת אבטחה: בלי טוקן מקבלים 401."""
+
+    assert client.delete(
+        f"/api/events/{event_id}/invitations/1"
+    ).status_code == 401
