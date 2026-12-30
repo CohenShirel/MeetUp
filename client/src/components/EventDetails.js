@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 
+import EventActions from './EventActions';
 import EventInvitees from './EventInvitees';
 import styles from '../styles';
 import { pick } from '../texts';
@@ -110,6 +111,11 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
           >
             עריכה
           </button>
+        )}
+
+        {/* US 117 – מחיקה: רק למארגנת, גם לאירוע שבוטל. אחריה חוזרים לרשימה */}
+        {event && event.is_organizer && (
+          <EventActions token={token} event={event} onDeleted={onBack} />
         )}
 
         <button style={styles.ghostButton} type="button" onClick={onBack}>
