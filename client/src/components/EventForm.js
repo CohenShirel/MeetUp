@@ -21,6 +21,7 @@ const toIsoWithTimezone = (value) => {
 // US 113 – טופס אירוע: שם ותיאור חובה.
 // US 114 – כשמועבר groupsToken (ביצירה), מוצגת גם בחירת קבוצות.
 // US 178 (251) – בחירה בין תאריך קבוע לסקר בלי לאבד נתונים במעבר ביניהם.
+// US 181 (249) – כפתור הסרת מועד והודעות שגיאה ברורות לסקר.
 function EventForm({
   title,
   submitLabel,
@@ -64,6 +65,12 @@ function EventForm({
     setPollOptions((prev) => [...prev, '']);
   };
 
+  const removePollOption = (index) => {
+    setPollOptions((prev) =>
+      prev.length > 2 ? prev.filter((_, idx) => idx !== index) : prev
+    );
+  };
+
   const submit = async (event) => {
     event.preventDefault();
     setError('');
@@ -73,35 +80,48 @@ function EventForm({
       return;
     }
 
+    const details = {
+      name: name.trim(),
+      description: description.trim(),
+      date_mode: dateMode
+    };
+
+    if (groupsToken) {
+      details.group_ids = groupIds;
+    }
+
+    if (dateMode === 'fixed') {
+      if (fixedDatetime) {
+        details.fixed_datetime = toIsoWithTimezone(fixedDatetime);
+      }
+    } else {
+      const deadlineIso = toIsoWithTimezone(pollDeadline);
+      const cleanedOptions = pollOptions
+        .map((opt) => toIsoWithTimezone(opt.trim()))
+        .filter(Boolean);
+
+      if (!deadlineIso) {
+        setError('בסקר תאריכים יש להזין דד-ליין להצבעה');
+        return;
+      }
+
+      if (cleanedOptions.length < 2) {
+        setError('בסקר תאריכים יש להזין לפחות 2 מועדים מוצעים');
+        return;
+      }
+
+      if (new Set(cleanedOptions).size !== cleanedOptions.length) {
+        setError('אי אפשר להזין את אותו מועד פעמיים');
+        return;
+      }
+
+      details.poll_deadline = deadlineIso;
+      details.date_options = cleanedOptions;
+    }
+
     setSaving(true);
 
     try {
-      const details = {
-        name: name.trim(),
-        description: description.trim(),
-        date_mode: dateMode
-      };
-
-      if (groupsToken) {
-        details.group_ids = groupIds;
-      }
-
-      if (dateMode === 'fixed') {
-        if (fixedDatetime) {
-          details.fixed_datetime = toIsoWithTimezone(fixedDatetime);
-        }
-      } else {
-        if (pollDeadline) {
-          details.poll_deadline = toIsoWithTimezone(pollDeadline);
-        }
-        const cleanedOptions = pollOptions
-          .map((opt) => toIsoWithTimezone(opt.trim()))
-          .filter(Boolean);
-        if (cleanedOptions.length > 0) {
-          details.date_options = cleanedOptions;
-        }
-      }
-
       await onSubmit(details);
     } catch (requestError) {
       setError(requestError.message);
@@ -187,13 +207,31 @@ function EventForm({
 
             <label style={styles.label}>מועדים מוצעים</label>
             {pollOptions.map((option, index) => (
-              <input
+              <div
                 key={index}
-                type="datetime-local"
-                style={{ ...styles.input, marginBottom: '8px' }}
-                value={option}
-                onChange={(event) => updatePollOption(index, event.target.value)}
-              />
+                style={{
+                  display: 'flex',
+                  gap: '8px',
+                  alignItems: 'center',
+                  marginBottom: '8px'
+                }}
+              >
+                <input
+                  type="datetime-local"
+                  style={{ ...styles.input, marginBottom: 0, flex: 1 }}
+                  value={option}
+                  onChange={(event) => updatePollOption(index, event.target.value)}
+                />
+                {pollOptions.length > 2 && (
+                  <button
+                    type="button"
+                    style={styles.ghostButton}
+                    onClick={() => removePollOption(index)}
+                  >
+                    הסרה
+                  </button>
+                )}
+              </div>
             ))}
             <button
               type="button"
