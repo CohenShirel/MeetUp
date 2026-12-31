@@ -1,5 +1,5 @@
 """מבני המידע שעוברים בין הלקוח לשרת."""
-
+from typing import List
 from typing import Annotated, Literal, Optional
 from datetime import datetime, timezone
 
@@ -427,3 +427,6 @@ class FinalDateRequest(BaseModel):
     """US 182 – האפשרות שנבחרה כמועד הסופי של האירוע."""
 
     option_id: str
+
+class GroupMembersAdd(BaseModel):
+    user_ids: List[str]
