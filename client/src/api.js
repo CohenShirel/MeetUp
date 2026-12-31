@@ -195,6 +195,16 @@ export function inviteToGroup(groupId, payload, token) {
   });
 }
 
+// US 105 (TASK 257) – צירוף חברות שנבחרו לקבוצה (רק למנהלת)
+export function addGroupMembers(groupId, userIds, token) {
+  return request(`/api/groups/${encodeURIComponent(groupId)}/members`, {
+    method: 'POST',
+    body: { user_ids: userIds },
+    token
+  });
+}
+
+
 // US 104 – עזיבת קבוצה (חברה רגילה, לא היוצרת)
 export function leaveGroup(groupId, token) {
   return request(`/api/groups/${encodeURIComponent(groupId)}/leave`, {
