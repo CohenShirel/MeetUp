@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 
 import styles from '../styles';
+import { cleanWazeLink, isWazeLink } from '../wazeLink';
 import GroupPicker from './GroupPicker';
 
 
@@ -16,15 +17,6 @@ const toIsoWithTimezone = (value) => {
   if (!value) return '';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '' : date.toISOString();
-};
-
-const isValidHttpUrl = (value) => {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch {
-    return false;
-  }
 };
 
 // US 113 – טופס אירוע: שם ותיאור חובה.
@@ -70,7 +62,7 @@ function EventForm({
       : ['', '']
   );
 
-  // US 182 – אחרי שנקבע מועד סופי המועדים נעולים, ונשארים לעריכה שם ותיאור
+  // US 182 – אחרי שנקבע מועד סופי המועדים נעולים, ושאר הפרטים נשארים לעריכה
   const datesLocked = Boolean(initialValues?.poll_closed_at);
 
   const [error, setError] = useState('');
@@ -101,9 +93,9 @@ function EventForm({
       return;
     }
 
-    const trimmedWaze = wazeUrl.trim();
-    if (trimmedWaze && !isValidHttpUrl(trimmedWaze)) {
-      setError('קישור Waze חייב להתחיל ב-https:// או http://');
+    const waze = cleanWazeLink(wazeUrl);
+    if (waze && !isWazeLink(waze)) {
+      setError('קישור Waze צריך להתחיל ב-https://waze.com');
       return;
     }
 
@@ -112,7 +104,7 @@ function EventForm({
       description: description.trim(),
       location_tbd: locationTbd,
       location: locationTbd ? null : (location.trim() || null),
-      waze_url: trimmedWaze || null
+      waze_url: waze || null
     };
 
     if (groupsToken) {
@@ -215,7 +207,8 @@ function EventForm({
         </label>
         <input
           id="event-waze-url"
-          type="url"
+          type="text"
+          inputMode="url"
           style={styles.input}
           value={wazeUrl}
           onChange={(event) => setWazeUrl(event.target.value)}

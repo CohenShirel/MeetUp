@@ -183,3 +183,28 @@ def test_us120_ac6_only_organizer_can_change_the_link(
         client, guest_headers, event["id"], waze_url=None
     ).status_code == 403
     assert _edit(client, {}, event["id"], waze_url=None).status_code == 401
+
+
+@pytest.mark.parametrize("url", [
+    "javascript:alert(1)",
+    "http://waze.com/ul",
+    "https://evil.com/waze.com",
+    "https://waze.com.evil.com/ul",
+    "https://notwaze.com/ul",
+    # הדפדפן קורא \ כמו /, ולכן שני אלה היו נפתחים ב-evil.com
+    "https://evil.com\\.waze.com",
+    "https://evil.com\\@waze.com/ul",
+    "https://waze.com@evil.com/ul",
+    "waze"
+])
+def test_us120_ac7_only_waze_links_are_accepted(client, auth_headers, url):
+    """קריטריון 7: משתתפות לוחצות על הקישור, ולכן מותרת רק כתובת של Waze."""
+
+    assert _create_event(
+        client, auth_headers, waze_url=url
+    ).status_code == 422
+
+    event = _create(client, auth_headers)
+    assert _edit(
+        client, auth_headers, event["id"], waze_url=url
+    ).status_code == 422
