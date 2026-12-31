@@ -195,6 +195,22 @@ export function inviteToGroup(groupId, payload, token) {
   });
 }
 
+// US 105 – צירוף כמה חברים מרשימת החברים שלי לקבוצה (רק למנהלת)
+export function addGroupMembers(groupId, userIds, token) {
+  return request(`/api/groups/${encodeURIComponent(groupId)}/members`, {
+    method: 'POST',
+    body: { user_ids: userIds },
+    token
+  });
+}
+
+// US 104 – עזיבת קבוצה (חברה רגילה, לא היוצרת)
+export function leaveGroup(groupId, token) {
+  return request(`/api/groups/${encodeURIComponent(groupId)}/leave`, {
+    method: 'DELETE',
+    token
+  });
+}
 
 // US 132 – האירועים שלי: מארגנת או משתתפת שאישרה הזמנה
 export function fetchMyEvents(token) {
@@ -238,10 +254,39 @@ export function updateEvent(eventId, changes, token) {
 }
 
 
+// US 116 – ביטול סופי של אירוע, עם התראה לכל המוזמנות (למארגנת בלבד)
+export function cancelEvent(eventId, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}/cancel`, {
+    method: 'POST',
+    token
+  });
+}
+
+
 // US 117 – מחיקת אירוע לצמיתות (למארגנת בלבד)
 export function deleteEvent(eventId, token) {
   return request(`/api/events/${encodeURIComponent(eventId)}`, {
     method: 'DELETE',
+    token
+  });
+}
+
+
+// US 182 – הוספת מועד לסקר פתוח (למארגנת בלבד)
+export function addDateOption(eventId, optionDatetime, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}/date-options`, {
+    method: 'POST',
+    body: { option_datetime: optionDatetime },
+    token
+  });
+}
+
+
+// US 182 – קביעת המועד הסופי מתוך הסקר, וסגירת הסקר (למארגנת בלבד)
+export function setFinalDate(eventId, optionId, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}/final-date`, {
+    method: 'POST',
+    body: { option_id: optionId },
     token
   });
 }

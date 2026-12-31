@@ -1,4 +1,4 @@
-"""סיפורי משתמש 113–119, 178, 179, 181: יצירה, צפייה, עריכה, מחיקה, מיקום, מועדים והצבעה בסקר."""
+"""סיפורי משתמש 113–119, 178, 179, 181, 182: יצירה, צפייה, עריכה, ביטול, מחיקה, מיקום, מועדים וסקר."""
 
 from datetime import datetime, timezone
 
@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 import event_repository
 import group_repository
+import invitation_repository
+import notification_repository
 import salutation
 from errors import DatabaseError
 from event_access import (
@@ -17,10 +19,12 @@ from event_access import (
     require_organizer
 )
 from models import (
+    DateOptionCreateRequest,
     EventCreateRequest,
     EventDetails,
     EventGroup,
     EventUpdateRequest,
+    FinalDateRequest,
     PollOption,
     PollVotesResponse,
     PollVotesUpdateRequest
@@ -29,6 +33,14 @@ from security import get_current_user
 
 
 router = APIRouter(prefix="/api/events", tags=["events"])
+
+# US 182 – השדות שקובעים את מועד האירוע, ונעולים אחרי שנקבע מועד סופי
+SCHEDULE_FIELDS = {
+    "date_mode", "fixed_datetime", "poll_deadline", "date_options"
+}
+
+# כמו ב-EventCreateRequest וב-PollVotesUpdateRequest
+MAX_DATE_OPTIONS = 20
 
 
 # ---------------------------------------------------------------------------
@@ -45,6 +57,33 @@ def _is_deadline_passed(poll_deadline: str | None) -> bool:
     except ValueError:
         return False
     return parsed <= datetime.now(timezone.utc)
+
+
+def _poll_already_closed() -> HTTPException:
+    """US 182 – 409 אחיד לכל שינוי של מועדים אחרי שהסקר נסגר."""
+
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="כבר נקבע מועד סופי, ולא ניתן לשנות את המועדים"
+    )
+
+
+def _require_open_poll(event_id: str, user: dict) -> dict:
+    """US 182 – מחזיר את האירוע רק למארגנת שלו, ורק אם יש בו סקר פתוח."""
+
+    event = require_organizer(event_id, user)
+    require_active(event)
+
+    if event.get("date_mode") != "poll":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="לאירוע זה אין סקר תאריכים"
+        )
+
+    if event.get("poll_closed_at"):
+        raise _poll_already_closed()
+
+    return event
 
 
 def _build_poll_options(
@@ -254,6 +293,11 @@ def update_event(
     require_active(event)
 
     values = changes.model_dump(exclude_none=True)
+
+    # US 182 קריטריון 3: המועדים נעולים גם כאן, ושאר הפרטים ניתנים לעריכה
+    if event.get("poll_closed_at") and SCHEDULE_FIELDS & values.keys():
+        raise _poll_already_closed()
+
     date_options = values.pop("date_options", None)
 
     if not values and date_options is None:
@@ -285,6 +329,55 @@ def update_event(
         raise database_error() from error
 
     return _to_details(updated, current_user, groups, options, poll_options)
+
+
+# ---------------------------------------------------------------------------
+# US 116 – ביטול אירוע
+# ---------------------------------------------------------------------------
+
+@router.post("/{event_id}/cancel", response_model=EventDetails)
+def cancel_event(
+    event_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """מבטל אירוע פעיל ומודיע לכל המוזמנות. הביטול סופי."""
+
+    # קריטריון 1: רק המארגנת
+    event = require_organizer(event_id, current_user)
+
+    try:
+        # המוזמנות נשלפות לפני הביטול: אם השליפה נכשלת האירוע נשאר פעיל
+        # ואפשר לנסות שוב, במקום אירוע מבוטל שאף אחת לא יודעת עליו
+        invitations = invitation_repository.list_by_event(event["id"])
+
+        # קריטריון 2: המצב משתנה ל"מבוטל". מכאן event_access ורשימת
+        # האירועים מסתירים אותו מהמוזמנות (4, 6) וחוסמים עריכה (7)
+        cancelled = event_repository.cancel_event(event["id"])
+
+    except DatabaseError as error:
+        raise database_error() from error
+
+    # קריטריון 8: הביטול סופי, ולכן אירוע שכבר בוטל לא מבוטל שוב
+    if cancelled is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="האירוע כבר בוטל"
+        )
+
+    # קריטריון 5: כל המוזמנות, גם מי שעוד לא אישרה (US 168)
+    for invitation in invitations:
+        notification_repository.notify(
+            user_id=invitation["user_id"],
+            type="event_cancelled",
+            message=(
+                f"האירוע \"{event['name']}\" "
+                f"בוטל על ידי {current_user['full_name']}"
+            ),
+            target_id=event["id"]
+        )
+
+    # קריטריון 3: המארגנת ממשיכה לראות את האירוע, עכשיו כמבוטל
+    return get_event(event["id"], current_user)
 
 
 # ---------------------------------------------------------------------------
@@ -381,3 +474,105 @@ def save_poll_votes(
         poll_options=poll_options,
         selected_option_ids=selected_ids
     )
+
+
+# ---------------------------------------------------------------------------
+# US 182 – הוספת מועד לסקר וקביעת המועד הסופי
+# ---------------------------------------------------------------------------
+
+@router.post(
+    "/{event_id}/date-options",
+    response_model=EventDetails,
+    status_code=status.HTTP_201_CREATED
+)
+def add_date_option(
+    event_id: str,
+    details: DateOptionCreateRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    """המארגנת מוסיפה מועד לסקר פתוח. ההצבעות שכבר נשמרו לא משתנות."""
+
+    event = _require_open_poll(event_id, current_user)
+
+    if details.option_datetime <= datetime.now(timezone.utc):
+        raise HTTPException(
+            status_code=422,
+            detail="המועד חייב להיות בעתיד"
+        )
+
+    try:
+        existing = event_repository.list_date_options(event["id"])
+
+        if len(existing) >= MAX_DATE_OPTIONS:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"אפשר להציע עד {MAX_DATE_OPTIONS} מועדים בסקר"
+            )
+
+        # משווים רגעים ולא טקסט, כי אותו מועד יכול להגיע באזור זמן אחר
+        if any(
+            event_repository.parse_iso_datetime(option)
+            == details.option_datetime
+            for option in existing
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="המועד הזה כבר קיים בסקר"
+            )
+
+        event_repository.add_date_option(event["id"], details.option_datetime)
+
+    except DatabaseError as error:
+        raise database_error() from error
+
+    return get_event(event["id"], current_user)
+
+
+@router.post("/{event_id}/final-date", response_model=EventDetails)
+def set_final_date(
+    event_id: str,
+    details: FinalDateRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    """המארגנת בוחרת את המועד הסופי מתוך אפשרויות הסקר, והסקר נסגר."""
+
+    # קריטריון 3: רק המארגנת, ורק פעם אחת
+    event = _require_open_poll(event_id, current_user)
+
+    try:
+        chosen = next(
+            (
+                row for row in event_repository.list_date_option_rows(event["id"])
+                if row["id"] == details.option_id
+            ),
+            None
+        )
+
+        if chosen is None:
+            raise HTTPException(
+                status_code=422,
+                detail="המועד שנבחר אינו שייך לסקר של אירוע זה"
+            )
+
+        # אי אפשר לשנות את הבחירה, ולכן מועד שעבר נדחה ולא ננעל בטעות
+        if event_repository.parse_iso_datetime(
+            chosen["option_datetime"]
+        ) <= datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=422,
+                detail="המועד שנבחר כבר עבר"
+            )
+
+        # קריטריון 2: תאריך האירוע מתעדכן, והסקר מסומן כסגור. מכאן ההצבעה
+        # (save_poll_votes) ועריכת המועדים (update_event) מחזירות 409
+        closed = event_repository.close_poll(
+            event["id"], chosen["option_datetime"]
+        )
+
+    except DatabaseError as error:
+        raise database_error() from error
+
+    if closed is None:
+        raise _poll_already_closed()
+
+    return get_event(event["id"], current_user)

@@ -15,7 +15,7 @@ const STATUS_LABELS = {
 // US 121 – המוזמנות לאירוע: הזמנה מתוך החברים או לפי מייל, ורשימת המוזמנות.
 // US 127 – הסרה מהרשימה. canInvite הוא false באירוע מבוטל, ואז אין גם הסרה.
 // מוצג רק למארגנת (השרת גם בודק, ומחזיר 403 לכל אחת אחרת).
-function EventInvitees({ token, eventId, canInvite }) {
+function EventInvitees({ token, eventId, canInvite, onRemoved }) {
   const [invitees, setInvitees] = useState(null);
   const [email, setEmail] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -84,6 +84,7 @@ function EventInvitees({ token, eventId, canInvite }) {
     setError('');
     setSuccess(`${removing.full_name} הוסרה מהאירוע.`);
     setRemoving(null);
+    onRemoved();
   };
 
 
@@ -125,8 +126,11 @@ function EventInvitees({ token, eventId, canInvite }) {
         <p style={styles.muted}>האירוע בוטל, לא ניתן להזמין משתתפות.</p>
       )}
 
-      {error && <p style={styles.errorText}>{error}</p>}
-      {success && <p style={styles.successText}>{success}</p>}
+      {/* אחרי ביטול האירוע ההודעות על הזמנות כבר לא רלוונטיות */}
+      {canInvite && error && <p style={styles.errorText}>{error}</p>}
+      {canInvite && success && (
+        <p style={styles.successText}>{success}</p>
+      )}
 
       {loadError && <p style={styles.errorText}>{loadError}</p>}
       {!loadError && invitees === null && <p style={styles.muted}>טוענת...</p>}

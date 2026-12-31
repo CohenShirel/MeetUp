@@ -232,6 +232,24 @@ def list_date_options(event_id: str) -> list[str]:
     return [row["option_datetime"] for row in list_date_option_rows(event_id)]
 
 
+def add_date_option(event_id: str, option_datetime: datetime) -> None:
+    """US 182 – מוסיף מועד אחד לסקר. המועדים וההצבעות הקיימים לא משתנים."""
+
+    try:
+        (
+            database.get_client()
+            .table("event_date_options")
+            .insert({
+                "event_id": str(event_id),
+                "option_datetime": option_datetime.isoformat(),
+            })
+            .execute()
+        )
+    except Exception as error:
+        print(f"Failed to add date option: {error}")
+        raise DatabaseError("add_date_option failed") from error
+
+
 def list_votes(event_id: str) -> list[dict]:
     """US 179 – מחזיר את כל ההצבעות לאירוע."""
 
@@ -372,6 +390,61 @@ def update_event(event_id: str, changes: dict) -> Optional[dict]:
     except Exception as error:
         print(f"Failed to update event: {error}")
         raise DatabaseError("update_event failed") from error
+
+    return result.data[0] if result.data else None
+
+
+def close_poll(event_id: str, final_datetime: str) -> Optional[dict]:
+    """US 182 – שומר את המועד הסופי וסוגר את הסקר, או מחזיר None אם כבר נסגר.
+
+    העדכון מותנה בסקר פתוח ובאירוע פעיל, ולכן מבין שתי בקשות במקביל
+    רק הראשונה קובעת את המועד.
+    """
+
+    now = datetime.now(timezone.utc).isoformat()
+
+    try:
+        result = (
+            database.get_client()
+            .table("events")
+            .update({
+                "fixed_datetime": final_datetime,
+                "poll_closed_at": now,
+                "updated_at": now,
+            })
+            .eq("id", str(event_id))
+            .eq("status", "active")
+            .is_("poll_closed_at", None)
+            .execute()
+        )
+    except Exception as error:
+        print(f"Failed to close poll: {error}")
+        raise DatabaseError("close_poll failed") from error
+
+    return result.data[0] if result.data else None
+
+
+def cancel_event(event_id: str) -> Optional[dict]:
+    """US 116 – מעביר אירוע פעיל למצב "מבוטל", או מחזיר None אם כבר בוטל.
+
+    העדכון מותנה במצב הנוכחי, ולכן משתי בקשות במקביל רק אחת מצליחה.
+    """
+
+    try:
+        result = (
+            database.get_client()
+            .table("events")
+            .update({
+                "status": "cancelled",
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            })
+            .eq("id", str(event_id))
+            .eq("status", "active")
+            .execute()
+        )
+    except Exception as error:
+        print(f"Failed to cancel event: {error}")
+        raise DatabaseError("cancel_event failed") from error
 
     return result.data[0] if result.data else None
 
