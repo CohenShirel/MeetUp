@@ -8,10 +8,12 @@ US 191 – כל נתיב כאן דורש טוקן תקף, וזהות המשתמ�
 from typing import Optional
 from uuid import UUID
 
+from models import GroupCreate, GroupInvite, GroupMembersAdd, GroupUpdate
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
 import database
-from models import GroupCreate, GroupInvite, GroupUpdate
+
 from security import get_current_user
 
 router = APIRouter(prefix="/api", tags=["groups"])
@@ -565,4 +567,97 @@ def leave_group(
         raise HTTPException(
             status_code=500,
             detail="עזיבת הקבוצה נכשלה"
+        ) from error
+
+@router.post("/groups/{group_id}/members", status_code=status.HTTP_201_CREATED)
+def add_group_members(
+    group_id: str,
+    payload: GroupMembersAdd,
+    current_user: dict = Depends(get_current_user)
+):
+    """US 105 (TASK 256) – צירוף כמה חברים מרשימת החברים שלי לקבוצה (רק למנהלת)."""
+    current_user_id = str(current_user["id"])
+    requested_ids = list(
+        dict.fromkeys(str(uid).strip() for uid in payload.user_ids if str(uid).strip())
+    )
+
+    if not requested_ids:
+        raise HTTPException(
+            status_code=422,
+            detail="יש לבחור לפחות חברה אחת לצירוף"
+        )
+
+    try:
+        supabase = database.get_client()
+
+        # 1. בדיקה שהקבוצה קיימת ושהמשתמשת מנהלת
+        group_result = (
+            supabase
+            .table("groups")
+            .select("id, owner_id")
+            .eq("id", group_id)
+            .limit(1)
+            .execute()
+        )
+        if not group_result.data:
+            raise HTTPException(status_code=404, detail="הקבוצה לא נמצאה")
+
+        group = group_result.data[0]
+        if not _is_group_admin(supabase, group, current_user_id):
+            raise HTTPException(
+                status_code=403,
+                detail="רק מנהלת הקבוצה יכולה לצרף חברות"
+            )
+
+# 2. בדיקה שהמשתמשות המבוקשות קיימות בטבלת users
+        users_result = (
+            supabase
+            .table("users")
+            .select("id")
+            .in_("id", requested_ids)
+            .execute()
+        )
+        found_ids = {str(u["id"]) for u in (users_result.data or [])}
+        missing_ids = [uid for uid in requested_ids if uid not in found_ids]
+        if missing_ids:
+            raise HTTPException(
+                status_code=404,
+                detail="חלק מהמשתמשות שנבחרו לא נמצאו במערכת"
+            )
+
+        # 4. סינון מי שכבר חברה בקבוצה (כדי למנוע כפילויות)
+        existing_result = (
+            supabase
+            .table("group_members")
+            .select("user_id")
+            .eq("group_id", group_id)
+            .execute()
+        )
+        existing_ids = {str(group["owner_id"])}
+        for row in (existing_result.data or []):
+            existing_ids.add(str(row["user_id"]))
+
+        new_ids = [uid for uid in requested_ids if uid not in existing_ids]
+
+        if new_ids:
+            rows = [
+                {"group_id": group_id, "user_id": uid}
+                for uid in new_ids
+            ]
+            supabase.table("group_members").insert(rows).execute()
+
+        return {
+            "message": f"צורפו {len(new_ids)} חברות לקבוצה" if new_ids else "כל החברות שנבחרו כבר נמצאות בקבוצה",
+            "added_ids": new_ids,
+            "skipped_ids": [uid for uid in requested_ids if uid in existing_ids]
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        print(f"Failed to add group members: {error}")
+        raise HTTPException(
+            status_code=500,
+            detail="צירוף החברות לקבוצה נכשל"
         ) from error
