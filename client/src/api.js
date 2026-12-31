@@ -195,6 +195,13 @@ export function inviteToGroup(groupId, payload, token) {
   });
 }
 
+// US 104 – עזיבת קבוצה (חברה רגילה, לא היוצרת)
+export function leaveGroup(groupId, token) {
+  return request(`/api/groups/${encodeURIComponent(groupId)}/leave`, {
+    method: 'DELETE',
+    token
+  });
+}
 
 // US 132 – האירועים שלי: מארגנת או משתתפת שאישרה הזמנה
 export function fetchMyEvents(token) {
