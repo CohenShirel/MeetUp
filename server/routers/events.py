@@ -39,6 +39,9 @@ SCHEDULE_FIELDS = {
     "date_mode", "fixed_datetime", "poll_deadline", "date_options"
 }
 
+# US 119, 120 – שדות רשות שהמארגנת יכולה למחוק בעריכה
+CLEARABLE_FIELDS = {"location", "waze_url"}
+
 # כמו ב-EventCreateRequest וב-PollVotesUpdateRequest
 MAX_DATE_OPTIONS = 20
 
@@ -137,6 +140,7 @@ def _to_details(
         groups=groups or [],
         location=event.get("location"),
         location_tbd=bool(event.get("location_tbd", False)),
+        waze_url=event.get("waze_url"),
         date_mode=event.get("date_mode", "fixed"),
         fixed_datetime=(
             str(event["fixed_datetime"]) if event.get("fixed_datetime") else None
@@ -208,6 +212,7 @@ def create_event(
             organizer_id=current_user["id"],
             location=details.location,
             location_tbd=details.location_tbd,
+            waze_url=details.waze_url,
             date_mode=details.date_mode,
             fixed_datetime=details.fixed_datetime,
             poll_deadline=details.poll_deadline
@@ -285,6 +290,10 @@ def update_event(
     require_active(event)
 
     values = changes.model_dump(exclude_none=True)
+
+    # US 119, 120 – null שנשלח במפורש מוחק את הערך, ושדה שלא נשלח לא משתנה
+    for field in CLEARABLE_FIELDS & changes.model_fields_set:
+        values[field] = getattr(changes, field)
 
     # US 182 קריטריון 3: המועדים נעולים גם כאן, ושאר הפרטים ניתנים לעריכה
     if event.get("poll_closed_at") and SCHEDULE_FIELDS & values.keys():

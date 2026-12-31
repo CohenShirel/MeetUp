@@ -2,10 +2,13 @@
 from typing import List
 from typing import Annotated, Literal, Optional
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
+    BeforeValidator,
     EmailStr,
     Field,
     StringConstraints,
@@ -164,6 +167,46 @@ EventLocation = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
 ]
 
+
+def _blank_to_none(value):
+    """שדה רשות שנשלח ריק נחשב כאילו אין בו ערך."""
+
+    if isinstance(value, str) and not value.strip():
+        return None
+
+    return value
+
+
+def _waze_only(value: str) -> str:
+    """US 120 – המשתתפות לוחצות על הקישור, ולכן מותרת רק כתובת https של Waze."""
+
+    parts = urlsplit(value)
+    host = (parts.hostname or "").lower()
+
+    # הדפדפן קורא \ כמו /, ולכן https://evil.com\.waze.com היה נפתח ב-evil.com
+    suspicious = "@" in parts.netloc or any(
+        char == "\\" or char.isspace() or not char.isprintable()
+        for char in value
+    )
+
+    if suspicious or parts.scheme != "https" or not (
+        host == "waze.com" or host.endswith(".waze.com")
+    ):
+        raise ValueError("קישור Waze צריך להתחיל ב-https://waze.com")
+
+    return value
+
+
+# US 120 – קישור Waze שהמארגנת מזינה בעצמה
+WazeUrl = Annotated[
+    Optional[Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, max_length=500),
+        AfterValidator(_waze_only)
+    ]],
+    BeforeValidator(_blank_to_none)
+]
+
 # מצב האירוע: פעיל, או מבוטל (US 116)
 EventStatus = Literal["active", "cancelled"]
 DateMode = Literal["fixed", "poll"]
@@ -201,6 +244,8 @@ class EventCreateRequest(BaseModel):
     # US 119
     location: Optional[EventLocation] = None
     location_tbd: bool = False
+    # US 120
+    waze_url: WazeUrl = None
 
     # US 178
     date_mode: DateMode = "fixed"
@@ -240,6 +285,7 @@ class EventUpdateRequest(BaseModel):
     fixed_datetime: Optional[str] = None
     poll_deadline: Optional[str] = None
     date_options: Optional[list[str]] = None
+    waze_url: WazeUrl = None
 
     @model_validator(mode="after")
     def validate_update(self):
@@ -309,6 +355,7 @@ class EventDetails(BaseModel):
     poll_options: list[PollOption] = Field(default_factory=list)
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
+    waze_url: Optional[str] = None
 
 # ---------------------------------------------------------------------------
 # קבוצות שאני חברה בהן (US 114, לבחירת קבוצות באירוע)

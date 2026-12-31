@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 
 import styles from '../styles';
+import { cleanWazeLink, isWazeLink } from '../wazeLink';
 import GroupPicker from './GroupPicker';
 
 
@@ -20,6 +21,8 @@ const toIsoWithTimezone = (value) => {
 
 // US 113 – טופס אירוע: שם ותיאור חובה.
 // US 114 – כשמועבר groupsToken (ביצירה), מוצגת גם בחירת קבוצות.
+// US 119 (247) – שדה מיקום ואפשרות "מיקום טרם נקבע".
+// US 120 (270) – קישור Waze ידני אופציונלי.
 // US 178 (251) – בחירה בין תאריך קבוע לסקר בלי לאבד נתונים במעבר ביניהם.
 // US 181 (249) – כפתור הסרת מועד והודעות שגיאה ברורות לסקר.
 function EventForm({
@@ -35,6 +38,13 @@ function EventForm({
     initialValues?.description || ''
   );
   const [groupIds, setGroupIds] = useState([]);
+
+  // US 119 & US 120
+  const [location, setLocation] = useState(initialValues?.location || '');
+  const [locationTbd, setLocationTbd] = useState(
+    Boolean(initialValues?.location_tbd)
+  );
+  const [wazeUrl, setWazeUrl] = useState(initialValues?.waze_url || '');
 
   // שומרים את הנתונים של שני המצבים בנפרד כדי שמעבר ביניהם לא ימחק כלום
   const [dateMode, setDateMode] = useState(
@@ -52,7 +62,7 @@ function EventForm({
       : ['', '']
   );
 
-  // US 182 – אחרי שנקבע מועד סופי המועדים נעולים, ונשארים לעריכה שם ותיאור
+  // US 182 – אחרי שנקבע מועד סופי המועדים נעולים, ושאר הפרטים נשארים לעריכה
   const datesLocked = Boolean(initialValues?.poll_closed_at);
 
   const [error, setError] = useState('');
@@ -83,9 +93,18 @@ function EventForm({
       return;
     }
 
+    const waze = cleanWazeLink(wazeUrl);
+    if (waze && !isWazeLink(waze)) {
+      setError('קישור Waze צריך להתחיל ב-https://waze.com');
+      return;
+    }
+
     const details = {
       name: name.trim(),
-      description: description.trim()
+      description: description.trim(),
+      location_tbd: locationTbd,
+      location: locationTbd ? null : (location.trim() || null),
+      waze_url: waze || null
     };
 
     if (groupsToken) {
@@ -160,6 +179,41 @@ function EventForm({
           onChange={(event) => setDescription(event.target.value)}
           maxLength={2000}
           placeholder="מה מתוכנן, מה להביא..."
+        />
+
+        {/* US 119 – מיקום האירוע */}
+        <label style={styles.label} htmlFor="event-location">מיקום (אופציונלי)</label>
+        <input
+          id="event-location"
+          style={styles.input}
+          value={location}
+          onChange={(event) => setLocation(event.target.value)}
+          maxLength={200}
+          disabled={locationTbd}
+          placeholder="למשל: פארק הירקון, תל אביב"
+        />
+        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+          <input
+            type="checkbox"
+            checked={locationTbd}
+            onChange={(event) => setLocationTbd(event.target.checked)}
+          />
+          <span>מיקום טרם נקבע</span>
+        </label>
+
+        {/* US 120 – קישור Waze ידני */}
+        <label style={styles.label} htmlFor="event-waze-url">
+          קישור ל-Waze (אופציונלי)
+        </label>
+        <input
+          id="event-waze-url"
+          type="text"
+          inputMode="url"
+          style={styles.input}
+          value={wazeUrl}
+          onChange={(event) => setWazeUrl(event.target.value)}
+          maxLength={500}
+          placeholder="https://waze.com/ul?..."
         />
 
         <fieldset
