@@ -4,10 +4,12 @@ import styles from '../styles';
 import EditGroupForm from './EditGroupForm';
 import GroupPreview from './GroupPreview';
 import {
+  addGroupMembers,
   createGroup,
+  fetchFriends,
   fetchGroupDetails,
   fetchMyGroups,
-  inviteToGroup
+  leaveGroup
 } from '../api';
 
 
@@ -19,7 +21,7 @@ function isGroupAdmin(group, user) {
 
 // סיפורי משתמש 97, 98, 99, 100, 102, 105 – ניהול קבוצות
 // US 169 – כשמגיעים מהתראה על צירוף לקבוצה, הקבוצה נפתחת מיד
-function GroupsSection({ token, user, openGroupId }) {
+function GroupsSection({ token, user, openGroupId, onOpenEvent }) {
   const [groups, setGroups] = useState([]);
   const [groupName, setGroupName] = useState('');
   const [groupDescription, setGroupDescription] = useState('');
@@ -27,8 +29,14 @@ function GroupsSection({ token, user, openGroupId }) {
   const [groupColor, setGroupColor] = useState('#4f46e5');
   const [groupMessage, setGroupMessage] = useState('');
   const [selectedGroup, setSelectedGroup] = useState(null);
-  const [inviteEmail, setInviteEmail] = useState('');
+
+  // US 105 (TASK 257) – רשימת חברים לצירוף לקבוצה (בחירה מרובה)
+  const [friends, setFriends] = useState([]);
+  const [selectedFriendIds, setSelectedFriendIds] = useState([]);
+  const [loadingFriends, setLoadingFriends] = useState(false);
+  const [addingMembers, setAddingMembers] = useState(false);
   const [inviteMessage, setInviteMessage] = useState('');
+
   const [isEditing, setIsEditing] = useState(false);
   const [editMessage, setEditMessage] = useState('');
 
@@ -61,6 +69,37 @@ function GroupsSection({ token, user, openGroupId }) {
       isMounted = false;
     };
   }, [user.id, token, openGroupId]);
+
+  // US 105 (TASK 257) – טעינת רשימת החברים כשמנהלת פותחת קבוצה
+  useEffect(() => {
+    if (!selectedGroup || !isGroupAdmin(selectedGroup, user)) {
+      return;
+    }
+
+    let isMounted = true;
+    setLoadingFriends(true);
+
+    fetchFriends(token)
+      .then((data) => {
+        if (isMounted) {
+          setFriends(Array.isArray(data) ? data : []);
+        }
+      })
+      .catch((error) => {
+        if (isMounted) {
+          setInviteMessage(error.message || 'טעינת רשימת החברים נכשלה');
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setLoadingFriends(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedGroup?.id, token, user]);
 
   // US 97 – יצירת קבוצה חדשה
   const handleCreateGroup = async (event) => {
@@ -99,6 +138,8 @@ function GroupsSection({ token, user, openGroupId }) {
   // US 102 – פתיחת פרטי קבוצה
   const handleSelectGroup = async (groupId) => {
     setGroupMessage('');
+    setInviteMessage('');
+    setSelectedFriendIds([]);
     try {
       const data = await fetchGroupDetails(groupId, token);
       setSelectedGroup(data);
@@ -119,33 +160,86 @@ function GroupsSection({ token, user, openGroupId }) {
     setEditMessage('פרטי הקבוצה עודכנו');
   };
 
-  // US 105 – הזמנת חברה לקבוצה
-  const handleInviteMember = async (event) => {
-    event.preventDefault();
-    setInviteMessage('');
+  // סימון או ביטול סימון של חברה ברשימה
+  const toggleFriendSelection = (friendId) => {
+    const strId = String(friendId);
+    setSelectedFriendIds((current) => (
+      current.includes(strId)
+        ? current.filter((id) => id !== strId)
+        : [...current, strId]
+    ));
+  };
 
-    const cleanEmail = inviteEmail.trim().toLowerCase();
-    if (!cleanEmail) {
-      setInviteMessage('יש להזין כתובת מייל');
+  // US 105 (TASK 257) – צירוף החברות שנבחרו לקבוצה
+  const handleAddMembers = async () => {
+    if (selectedFriendIds.length === 0) {
+      setInviteMessage('יש לבחור לפחות חברה אחת לצירוף');
       return;
     }
 
+    setInviteMessage('');
+    setAddingMembers(true);
+
     try {
-      const data = await inviteToGroup(
+      const data = await addGroupMembers(
         selectedGroup.id,
-        {
-          requester_id: String(user.id),
-          email: cleanEmail
-        },
+        selectedFriendIds,
         token
       );
 
-      setInviteEmail('');
-      setInviteMessage(data.message || 'המשתמשת הוזמנה לקבוצה בהצלחה');
+      setSelectedFriendIds([]);
+      setInviteMessage(data.message || 'החברות צורפו לקבוצה בהצלחה');
+
+      // רענון פרטי הקבוצה כדי שהחברות החדשות ומספר החברות יתעדכנו מיד
+      const updatedGroup = await fetchGroupDetails(selectedGroup.id, token);
+      setSelectedGroup(updatedGroup);
+      setGroups((current) => current.map((group) => (
+        group.id === updatedGroup.id ? { ...group, ...updatedGroup } : group
+      )));
     } catch (error) {
-      setInviteMessage(error.message || 'הזמנת המשתמשת נכשלה');
+      setInviteMessage(error.message || 'צירוף החברות לקבוצה נכשל');
+    } finally {
+      setAddingMembers(false);
     }
   };
+
+  // US 104 – עזיבת קבוצה עם אישור (לחברה רגילה בלבד, לא למנהלת)
+  const handleLeaveGroup = async () => {
+    const confirmed = window.confirm(
+      `האם את בטוחה שברצונך לעזוב את הקבוצה "${selectedGroup.name}"?`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setGroupMessage('');
+    try {
+      const data = await leaveGroup(selectedGroup.id, token);
+      setGroups((current) =>
+        current.filter((group) => group.id !== selectedGroup.id)
+      );
+      setSelectedGroup(null);
+      setIsEditing(false);
+      setEditMessage('');
+      setSelectedFriendIds([]);
+      setInviteMessage('');
+      setGroupMessage(data.message || 'עזבת את הקבוצה בהצלחה');
+    } catch (error) {
+      setGroupMessage(error.message || 'עזיבת הקבוצה נכשלה');
+    }
+  };
+
+  // סינון החברים שכבר נמצאים בקבוצה
+  const existingMemberIds = new Set(
+    (selectedGroup?.members || []).map((member) => String(member.id))
+  );
+  if (selectedGroup?.owner_id != null) {
+    existingMemberIds.add(String(selectedGroup.owner_id));
+  }
+  const availableFriends = friends.filter(
+    (friend) => !existingMemberIds.has(String(friend.id))
+  );
 
   return (
     <section style={{ ...styles.wideCard, marginTop: '24px' }}>
@@ -187,6 +281,74 @@ function GroupsSection({ token, user, openGroupId }) {
             {selectedGroup.events_count ?? 0}
           </p>
 
+          {/* US 102 (TASK 255) – רשימת חברות הקבוצה עם סימון יוצרת ומנהלת */}
+          <div style={{ marginTop: '14px' }}>
+            <strong>חברות הקבוצה:</strong>
+            <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
+              {(selectedGroup.members || []).map((member) => (
+                <li
+                  key={member.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '6px 0',
+                    borderBottom: '1px solid #f0f1f8'
+                  }}
+                >
+                  <span>{member.name}</span>
+                  {member.is_owner && (
+                    <small style={styles.badge}>יוצרת</small>
+                  )}
+                  {member.is_admin && (
+                    <small style={styles.badge}>מנהלת</small>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* US 102 (TASK 255) – רשימת אירועי הקבוצה עם קישור לעמוד האירוע */}
+          <div style={{ marginTop: '14px' }}>
+            <strong>אירועי הקבוצה:</strong>
+            {(!selectedGroup.events || selectedGroup.events.length === 0) ? (
+              <p style={{ ...styles.muted, margin: '6px 0 0' }}>
+                אין עדיין אירועים משויכים לקבוצה
+              </p>
+            ) : (
+              <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
+                {selectedGroup.events.map((ev) => (
+                  <li
+                    key={ev.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '8px 0',
+                      borderBottom: '1px solid #f0f1f8'
+                    }}
+                  >
+                    <div>
+                      <div><strong>{ev.title}</strong></div>
+                      {ev.organizer_name && (
+                        <small style={styles.muted}>
+                          מארגנת: {ev.organizer_name}
+                        </small>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      style={{ ...styles.linkButton, margin: 0, padding: 0 }}
+                      onClick={() => onOpenEvent && onOpenEvent(ev.id)}
+                    >
+                      לעמוד האירוע
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           {editMessage && !isEditing && (
             <p aria-live="polite" style={styles.message}>{editMessage}</p>
           )}
@@ -213,38 +375,98 @@ function GroupsSection({ token, user, openGroupId }) {
             />
           )}
 
+          {/* US 105 (TASK 257) – בחירת חברים לצירוף לקבוצה */}
           {isGroupAdmin(selectedGroup, user) && !isEditing && (
-            <form
-              onSubmit={handleInviteMember}
+            <div
               style={{
                 marginTop: '16px',
                 paddingTop: '14px',
                 borderTop: '1px solid #ecedf5'
               }}
             >
-              <label style={styles.label} htmlFor="inviteEmail">
-                הזמנת חברה לפי מייל
-              </label>
-              <input
-                id="inviteEmail"
-                type="email"
-                style={styles.input}
-                placeholder="friend@example.com"
-                value={inviteEmail}
-                onChange={(event) => setInviteEmail(event.target.value)}
-                required
-              />
-              <button type="submit" style={styles.primaryButton}>
-                הזמנה לקבוצה
-              </button>
+              <strong>צירוף חברים לקבוצה:</strong>
+
+              {loadingFriends ? (
+                <p style={{ ...styles.muted, margin: '8px 0 0' }}>
+                  טוען רשימת חברים...
+                </p>
+              ) : availableFriends.length === 0 ? (
+                <p style={{ ...styles.muted, margin: '8px 0 0' }}>
+                  כל החברים שלך כבר נמצאים בקבוצה (או שעדיין אין חברים להוספה)
+                </p>
+              ) : (
+                <>
+                  <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 12px' }}>
+                    {availableFriends.map((friend) => {
+                      const friendId = String(friend.id);
+                      const isChecked = selectedFriendIds.includes(friendId);
+
+                      return (
+                        <li
+                          key={friendId}
+                          style={{
+                            padding: '6px 0',
+                            borderBottom: '1px solid #f0f1f8'
+                          }}
+                        >
+                          <label
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => toggleFriendSelection(friendId)}
+                            />
+                            <span>
+                              {friend.full_name || friend.name || friend.email}
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  <button
+                    type="button"
+                    style={styles.primaryButton}
+                    onClick={handleAddMembers}
+                    disabled={selectedFriendIds.length === 0 || addingMembers}
+                  >
+                    {addingMembers
+                      ? 'מצרף...'
+                      : `צירוף לקבוצה (${selectedFriendIds.length})`}
+                  </button>
+                </>
+              )}
+
               {inviteMessage && (
                 <p aria-live="polite" style={styles.message}>
                   {inviteMessage}
                 </p>
               )}
-            </form>
+            </div>
           )}
 
+          {!isGroupAdmin(selectedGroup, user) && (
+            <button
+              type="button"
+              style={{
+                ...styles.ghostButton,
+                marginTop: '14px',
+                marginLeft: '8px',
+                color: '#b91c1c',
+                borderColor: '#fca5a5'
+              }}
+              onClick={handleLeaveGroup}
+            >
+              עזיבת קבוצה
+            </button>
+          )}
           <button
             type="button"
             style={{ ...styles.ghostButton, marginTop: '14px' }}
@@ -252,7 +474,7 @@ function GroupsSection({ token, user, openGroupId }) {
               setSelectedGroup(null);
               setIsEditing(false);
               setEditMessage('');
-              setInviteEmail('');
+              setSelectedFriendIds([]);
               setInviteMessage('');
             }}
           >
