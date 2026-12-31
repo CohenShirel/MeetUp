@@ -282,12 +282,13 @@ class EventGroup(BaseModel):
     name: str
 
 class PollOption(BaseModel):
-    """US 179 – אפשרות מועד בסקר עם מזהה, כמות קולות והאם המשתמשת הצביעה לה."""
+    """US 179, 180 – אפשרות מועד בסקר עם כמות קולות, שמות המצביעות ובחירה אישית."""
 
     id: str
     option_datetime: str
     vote_count: int = 0
     selected_by_me: bool = False
+    voter_names: list[str] = Field(default_factory=list)
 
 class EventDetails(BaseModel):
     """פרטי אירוע כפי שהם מוחזרים ללקוח."""

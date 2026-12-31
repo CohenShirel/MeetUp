@@ -18,6 +18,7 @@ const isNotFound = (error) => Boolean(error) && error.status === 404;
 // US 113 – עמוד פרטי אירוע
 // US 126 – רק המארגנת ומי שאישרה הזמנה רואות אותו. לכל השאר השרת מחזיר 404
 // US 179 (268) – הצבעה בסקר מועדים
+// US 180 (269) – הצגת תוצאות הסקר והדגשת המועד המוביל (או תיקו)
 function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
   const [event, setEvent] = useState(null);
   const [error, setError] = useState(null);
@@ -115,6 +116,10 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
       event.poll_closed_at ||
       (event.poll_deadline && new Date(event.poll_deadline) <= new Date())
     )
+  );
+  const maxVotes = pollOptions.reduce(
+    (max, option) => Math.max(max, option.vote_count || 0),
+    0
   );
 
   // US 182 קריטריון 1: רק למארגנת, וכל עוד לא נקבע מועד סופי
@@ -215,48 +220,113 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
               )}
 
               <div style={{ marginTop: '12px', display: 'grid', gap: '8px' }}>
-                {pollOptions.map((option) => (
-                  <div key={option.id} style={styles.pollRow}>
-                    <label
-                      style={{
-                        display: 'flex',
-                        flex: '1 1 260px',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '10px 12px',
-                        border: '1px solid #d9d9e3',
-                        borderRadius: '10px',
-                        cursor: isPollClosed ? 'default' : 'pointer'
-                      }}
-                    >
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <input
-                          type="checkbox"
-                          checked={
-                            isPollClosed
-                              ? option.selected_by_me
-                              : selectedOptionIds.includes(option.id)
-                          }
-                          disabled={isPollClosed || voteSaving}
-                          onChange={() => toggleOption(option.id)}
-                        />
-                        <span>{formatDateTime(option.option_datetime)}</span>
-                      </span>
-                      <span style={{ ...styles.muted, whiteSpace: 'nowrap' }}>
-                        {option.vote_count} {option.vote_count === 1 ? 'קול' : 'קולות'}
-                      </span>
-                    </label>
+                {pollOptions.map((option) => {
+                  const isLeading =
+                    maxVotes > 0 && (option.vote_count || 0) === maxVotes;
+                  const voterNames = option.voter_names || [];
 
-                    {canManagePoll && (
-                      <FinalDateButton
-                        token={token}
-                        eventId={event.id}
-                        option={option}
-                        onChanged={showEvent}
-                      />
-                    )}
-                  </div>
-                ))}
+                  return (
+                    <div key={option.id} style={styles.pollRow}>
+                      <label
+                        style={{
+                          display: 'flex',
+                          flex: '1 1 260px',
+                          flexDirection: 'column',
+                          gap: '6px',
+                          padding: '10px 12px',
+                          border: isLeading
+                            ? '2px solid #5b3df5'
+                            : '1px solid #d9d9e3',
+                          backgroundColor: isLeading ? '#f5f2ff' : 'transparent',
+                          borderRadius: '10px',
+                          cursor: isPollClosed ? 'default' : 'pointer'
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '8px'
+                          }}
+                        >
+                          <span
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              flexWrap: 'wrap'
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={
+                                isPollClosed
+                                  ? option.selected_by_me
+                                  : selectedOptionIds.includes(option.id)
+                              }
+                              disabled={isPollClosed || voteSaving}
+                              onChange={() => toggleOption(option.id)}
+                            />
+                            <span>{formatDateTime(option.option_datetime)}</span>
+                            {isLeading && (
+                              <span
+                                style={{
+                                  fontSize: '12px',
+                                  fontWeight: 600,
+                                  color: '#5b3df5',
+                                  backgroundColor: '#e6e0ff',
+                                  padding: '2px 8px',
+                                  borderRadius: '999px'
+                                }}
+                              >
+                                מוביל
+                              </span>
+                            )}
+                            {option.selected_by_me && (
+                              <span
+                                style={{
+                                  fontSize: '12px',
+                                  color: '#1b6e3c',
+                                  backgroundColor: '#e6f5ec',
+                                  padding: '2px 8px',
+                                  borderRadius: '999px'
+                                }}
+                              >
+                                הבחירה שלי
+                              </span>
+                            )}
+                          </span>
+                          <span style={{ ...styles.muted, whiteSpace: 'nowrap' }}>
+                            {option.vote_count}{' '}
+                            {option.vote_count === 1 ? 'קול' : 'קולות'}
+                          </span>
+                        </div>
+
+                        {voterNames.length > 0 && (
+                          <div
+                            style={{
+                              ...styles.muted,
+                              fontSize: '13px',
+                              paddingInlineStart: '24px'
+                            }}
+                          >
+                            מצביעות: {voterNames.join(', ')}
+                          </div>
+                        )}
+                      </label>
+
+                      {canManagePoll && (
+                        <FinalDateButton
+                          token={token}
+                          eventId={event.id}
+                          option={option}
+                          onChanged={showEvent}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
               {!isPollClosed && (

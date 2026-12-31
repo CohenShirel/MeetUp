@@ -91,17 +91,25 @@ def _build_poll_options(
     votes: list[dict],
     user_id: str,
 ) -> tuple[list[PollOption], list[str]]:
-    """US 179 – בונה את רשימת אפשרויות הסקר עם ספירת קולות וסימון הבחירה שלי."""
+    """US 179, 180 – בונה את אפשרויות הסקר עם קולות, שמות המצביעות והבחירה שלי."""
 
     user_key = str(user_id)
     counts: dict[str, int] = {}
     my_option_ids: set[str] = set()
+    voters_by_option: dict[str, list[str]] = {}
+
+    voter_ids = [str(vote["user_id"]) for vote in votes if vote.get("user_id")]
+    user_names = event_repository.list_user_names(voter_ids) if voter_ids else {}
 
     for vote in votes:
         option_id = str(vote["option_id"])
+        voter_id = str(vote["user_id"])
         counts[option_id] = counts.get(option_id, 0) + 1
-        if str(vote["user_id"]) == user_key:
+        if voter_id == user_key:
             my_option_ids.add(option_id)
+        voter_name = user_names.get(voter_id)
+        if voter_name:
+            voters_by_option.setdefault(option_id, []).append(voter_name)
 
     poll_options = [
         PollOption(
@@ -109,6 +117,7 @@ def _build_poll_options(
             option_datetime=row["option_datetime"],
             vote_count=counts.get(row["id"], 0),
             selected_by_me=row["id"] in my_option_ids,
+            voter_names=voters_by_option.get(row["id"], []),
         )
         for row in option_rows
     ]
@@ -116,7 +125,6 @@ def _build_poll_options(
         row["id"] for row in option_rows if row["id"] in my_option_ids
     ]
     return poll_options, selected_ids
-
 
 def _to_details(
     event: dict,
