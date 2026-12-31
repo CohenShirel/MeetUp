@@ -201,6 +201,9 @@ class EventCreateRequest(BaseModel):
     # US 119
     location: Optional[EventLocation] = None
     location_tbd: bool = False
+    # US 120
+    waze_url: Optional[str] = Field(default=None, max_length=500)
+
 
     # US 178
     date_mode: DateMode = "fixed"
@@ -214,6 +217,15 @@ class EventCreateRequest(BaseModel):
     def validate_location_and_dates(self):
         if self.location_tbd:
             self.location = None
+
+        if self.waze_url is not None:
+            cleaned_waze = self.waze_url.strip()
+            if not cleaned_waze:
+                self.waze_url = None
+            elif not cleaned_waze.startswith(("http://", "https://")):
+                raise ValueError("קישור Waze חייב להתחיל ב-https:// או http://")
+            else:
+                self.waze_url = cleaned_waze
 
         if self.date_mode == "poll":
             cleaned_options = [
@@ -240,11 +252,21 @@ class EventUpdateRequest(BaseModel):
     fixed_datetime: Optional[str] = None
     poll_deadline: Optional[str] = None
     date_options: Optional[list[str]] = None
+    waze_url: Optional[str] = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
     def validate_update(self):
         if self.location_tbd is True:
             self.location = None
+
+        if self.waze_url is not None:
+            cleaned_waze = self.waze_url.strip()
+            if not cleaned_waze:
+                self.waze_url = None
+            elif not cleaned_waze.startswith(("http://", "https://")):
+                raise ValueError("קישור Waze חייב להתחיל ב-https:// או http://")
+            else:
+                self.waze_url = cleaned_waze
 
         if self.date_mode == "poll":
             cleaned_options = [
@@ -309,6 +331,7 @@ class EventDetails(BaseModel):
     poll_options: list[PollOption] = Field(default_factory=list)
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
+    waze_url: Optional[str] = Field(default=None, max_length=500)
 
 # ---------------------------------------------------------------------------
 # קבוצות שאני חברה בהן (US 114, לבחירת קבוצות באירוע)

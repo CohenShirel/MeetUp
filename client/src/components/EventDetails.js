@@ -189,6 +189,34 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
 
           <p style={styles.eventDescription}>{event.description}</p>
 
+            {/* US 119 (247) & US 120 (270) – מיקום וקישור ל-Waze */}
+          {(event.location_tbd || event.location || event.waze_url) && (
+            <div style={{ marginTop: '16px', marginBottom: '16px' }}>
+              <h3 style={styles.label}>מיקום</h3>
+              {event.location_tbd ? (
+                <p style={styles.muted}>מיקום טרם נקבע</p>
+              ) : (
+                event.location && <p style={{ margin: '4px 0' }}>{event.location}</p>
+              )}
+              {event.waze_url && (
+                <a
+                  href={event.waze_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    color: '#5b3df5',
+                    fontWeight: 600,
+                    textDecoration: 'none',
+                    display: 'inline-block',
+                    marginTop: '4px'
+                  }}
+                >
+                  פתיחה ב-Waze ↗
+                </a>
+              )}
+            </div>
+          )}
+
           {/* US 179 (268) – הצבעה בסקר מועדים */}
           {isPoll && pollOptions.length > 0 && (
             <div style={{ marginTop: '20px', marginBottom: '20px' }}>

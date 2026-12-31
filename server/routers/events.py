@@ -137,6 +137,7 @@ def _to_details(
         groups=groups or [],
         location=event.get("location"),
         location_tbd=bool(event.get("location_tbd", False)),
+        waze_url=event.get("waze_url"),
         date_mode=event.get("date_mode", "fixed"),
         fixed_datetime=(
             str(event["fixed_datetime"]) if event.get("fixed_datetime") else None
@@ -208,6 +209,7 @@ def create_event(
             organizer_id=current_user["id"],
             location=details.location,
             location_tbd=details.location_tbd,
+            waze_url=details.waze_url,
             date_mode=details.date_mode,
             fixed_datetime=details.fixed_datetime,
             poll_deadline=details.poll_deadline

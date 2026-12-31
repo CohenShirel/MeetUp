@@ -10,7 +10,7 @@ from errors import DatabaseError
 
 EVENT_COLUMNS = (
     "id, name, description, organizer_id, status, "
-    "location, location_tbd, date_mode, fixed_datetime, poll_deadline, "
+    "location, location_tbd, waze_url, date_mode, fixed_datetime, poll_deadline, "
     "poll_closed_at, created_at, updated_at"
 )
 
@@ -19,6 +19,7 @@ ALLOWED_EVENT_UPDATE_FIELDS = {
     "description",
     "location",
     "location_tbd",
+    "waze_url",
     "date_mode",
     "fixed_datetime",
     "poll_deadline",
@@ -31,6 +32,7 @@ def create_event(
     organizer_id: str,
     location: Optional[str] = None,
     location_tbd: bool = False,
+    waze_url: Optional[str] = None,
     date_mode: str = "fixed",
     fixed_datetime: Optional[str] = None,
     poll_deadline: Optional[str] = None,
@@ -44,6 +46,7 @@ def create_event(
         "status": "active",
         "location": None if location_tbd else location,
         "location_tbd": location_tbd,
+        "waze_url": waze_url,
         "date_mode": date_mode,
         "fixed_datetime": fixed_datetime,
         "poll_deadline": poll_deadline,

@@ -347,3 +347,10 @@ create index if not exists idx_event_date_votes_option_id
 alter table public.event_date_votes enable row level security;
 
 grant select, insert, update, delete on public.event_date_votes to service_role;
+
+-- ============================================================
+-- Task 270 / US 120: קישור Waze ידני לאירוע
+-- ============================================================
+
+alter table public.events
+    add column if not exists waze_url text;
