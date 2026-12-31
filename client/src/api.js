@@ -256,6 +256,26 @@ export function deleteEvent(eventId, token) {
 }
 
 
+// US 182 – הוספת מועד לסקר פתוח (למארגנת בלבד)
+export function addDateOption(eventId, optionDatetime, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}/date-options`, {
+    method: 'POST',
+    body: { option_datetime: optionDatetime },
+    token
+  });
+}
+
+
+// US 182 – קביעת המועד הסופי מתוך הסקר, וסגירת הסקר (למארגנת בלבד)
+export function setFinalDate(eventId, optionId, token) {
+  return request(`/api/events/${encodeURIComponent(eventId)}/final-date`, {
+    method: 'POST',
+    body: { option_id: optionId },
+    token
+  });
+}
+
+
 // US 121 – הזמנת משתמשת רשומה לאירוע לפי המייל שלה (למארגנת בלבד)
 export function inviteToEvent(eventId, email, token) {
   return request(`/api/events/${encodeURIComponent(eventId)}/invitations`, {

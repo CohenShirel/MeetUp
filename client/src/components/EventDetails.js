@@ -1,27 +1,18 @@
 import React, { useEffect, useState } from 'react';
 
+import AddDateOption from './AddDateOption';
 import EventActions from './EventActions';
+import EventDate from './EventDate';
 import EventInvitees from './EventInvitees';
+import FinalDateButton from './FinalDateButton';
 import styles from '../styles';
 import { pick } from '../texts';
 import { fetchEvent, savePollVotes } from '../api';
+import { formatDateTime } from '../dates';
 
 
 // 404: האירוע לא קיים, או שאין אליו גישה (event_access.event_not_found)
 const isNotFound = (error) => Boolean(error) && error.status === 404;
-
-const formatDateTime = (value) => {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString('he-IL', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-};
 
 
 // US 113 – עמוד פרטי אירוע
@@ -126,12 +117,33 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
     )
   );
 
+  // US 182 קריטריון 1: רק למארגנת, וכל עוד לא נקבע מועד סופי
+  const canManagePoll = Boolean(
+    event &&
+    event.is_organizer &&
+    event.status === 'active' &&
+    !event.poll_closed_at
+  );
 
-  // אחרי פעולה שהצליחה: האירוע המעודכן, בלי שגיאה מפעולה קודמת
+
+  // אחרי פעולה שהצליחה: האירוע המעודכן, בלי הודעות מפעולה קודמת.
+  // מועד שכבר לא בסקר לא נשאר מסומן, אחרת השרת דוחה כל הצבעה (422)
   const showEvent = (updatedEvent) => {
+    const optionIds = (updatedEvent.poll_options || []).map(({ id }) => id);
+
     setEvent(updatedEvent);
     setError(null);
+    setVoteError('');
+    setVoteMessage('');
+    setSelectedOptionIds((current) =>
+      current.filter((id) => optionIds.includes(id))
+    );
   };
+
+
+  // ההצבעות של מי שהוסרה נמחקו, ולכן מספר ההצבעות בעמוד השתנה
+  const reloadEvent = () =>
+    fetchEvent(eventId, token).then(showEvent).catch(showError);
 
 
   return (
@@ -187,9 +199,11 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
 
           <div style={styles.pageSpacer} />
 
+          <EventDate event={event} />
+
           <p style={styles.eventDescription}>{event.description}</p>
 
-          {/* US 179 (268) – הצבעה בסקר מועדים */}
+          {/* US 179 (268) – הצבעה בסקר מועדים. US 182 – ולמארגנת גם ניהול הסקר */}
           {isPoll && pollOptions.length > 0 && (
             <div style={{ marginTop: '20px', marginBottom: '20px' }}>
               <h3 style={styles.label}>סקר תאריכים</h3>
@@ -202,31 +216,46 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
 
               <div style={{ marginTop: '12px', display: 'grid', gap: '8px' }}>
                 {pollOptions.map((option) => (
-                  <label
-                    key={option.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '10px 12px',
-                      border: '1px solid #d9d9e3',
-                      borderRadius: '10px',
-                      cursor: isPollClosed ? 'default' : 'pointer'
-                    }}
-                  >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input
-                        type="checkbox"
-                        checked={selectedOptionIds.includes(option.id)}
-                        disabled={isPollClosed || voteSaving}
-                        onChange={() => toggleOption(option.id)}
+                  <div key={option.id} style={styles.pollRow}>
+                    <label
+                      style={{
+                        display: 'flex',
+                        flex: '1 1 260px',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '10px 12px',
+                        border: '1px solid #d9d9e3',
+                        borderRadius: '10px',
+                        cursor: isPollClosed ? 'default' : 'pointer'
+                      }}
+                    >
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <input
+                          type="checkbox"
+                          checked={
+                            isPollClosed
+                              ? option.selected_by_me
+                              : selectedOptionIds.includes(option.id)
+                          }
+                          disabled={isPollClosed || voteSaving}
+                          onChange={() => toggleOption(option.id)}
+                        />
+                        <span>{formatDateTime(option.option_datetime)}</span>
+                      </span>
+                      <span style={{ ...styles.muted, whiteSpace: 'nowrap' }}>
+                        {option.vote_count} {option.vote_count === 1 ? 'קול' : 'קולות'}
+                      </span>
+                    </label>
+
+                    {canManagePoll && (
+                      <FinalDateButton
+                        token={token}
+                        eventId={event.id}
+                        option={option}
+                        onChanged={showEvent}
                       />
-                      <span>{formatDateTime(option.option_datetime)}</span>
-                    </span>
-                    <span style={styles.muted}>
-                      {option.vote_count} {option.vote_count === 1 ? 'קול' : 'קולות'}
-                    </span>
-                  </label>
+                    )}
+                  </div>
                 ))}
               </div>
 
@@ -245,6 +274,15 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
                 <p style={{ color: '#1b6e3c', marginTop: '8px' }}>{voteMessage}</p>
               )}
               {voteError && <p style={styles.errorText}>{voteError}</p>}
+
+              {canManagePoll && (
+                <AddDateOption
+                  token={token}
+                  eventId={event.id}
+                  votingEnded={isPollClosed}
+                  onChanged={showEvent}
+                />
+              )}
             </div>
           )}
 
@@ -254,6 +292,7 @@ function EventDetails({ token, salutation, eventId, onBack, onEdit }) {
               token={token}
               eventId={event.id}
               canInvite={event.status === 'active'}
+              onRemoved={reloadEvent}
             />
           )}
         </>

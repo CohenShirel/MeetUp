@@ -52,6 +52,9 @@ function EventForm({
       : ['', '']
   );
 
+  // US 182 – אחרי שנקבע מועד סופי המועדים נעולים, ונשארים לעריכה שם ותיאור
+  const datesLocked = Boolean(initialValues?.poll_closed_at);
+
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -82,41 +85,45 @@ function EventForm({
 
     const details = {
       name: name.trim(),
-      description: description.trim(),
-      date_mode: dateMode
+      description: description.trim()
     };
 
     if (groupsToken) {
       details.group_ids = groupIds;
     }
 
-    if (dateMode === 'fixed') {
-      if (fixedDatetime) {
-        details.fixed_datetime = toIsoWithTimezone(fixedDatetime);
-      }
-    } else {
-      const deadlineIso = toIsoWithTimezone(pollDeadline);
-      const cleanedOptions = pollOptions
-        .map((opt) => toIsoWithTimezone(opt.trim()))
-        .filter(Boolean);
+    // US 182 – מועדים נעולים לא נשלחים: השרת דוחה אותם (409), גם בלי שינוי
+    if (!datesLocked) {
+      details.date_mode = dateMode;
 
-      if (!deadlineIso) {
-        setError('בסקר תאריכים יש להזין דד-ליין להצבעה');
-        return;
-      }
+      if (dateMode === 'fixed') {
+        if (fixedDatetime) {
+          details.fixed_datetime = toIsoWithTimezone(fixedDatetime);
+        }
+      } else {
+        const deadlineIso = toIsoWithTimezone(pollDeadline);
+        const cleanedOptions = pollOptions
+          .map((opt) => toIsoWithTimezone(opt.trim()))
+          .filter(Boolean);
 
-      if (cleanedOptions.length < 2) {
-        setError('בסקר תאריכים יש להזין לפחות 2 מועדים מוצעים');
-        return;
-      }
+        if (!deadlineIso) {
+          setError('בסקר תאריכים יש להזין דד-ליין להצבעה');
+          return;
+        }
 
-      if (new Set(cleanedOptions).size !== cleanedOptions.length) {
-        setError('אי אפשר להזין את אותו מועד פעמיים');
-        return;
-      }
+        if (cleanedOptions.length < 2) {
+          setError('בסקר תאריכים יש להזין לפחות 2 מועדים מוצעים');
+          return;
+        }
 
-      details.poll_deadline = deadlineIso;
-      details.date_options = cleanedOptions;
+        if (new Set(cleanedOptions).size !== cleanedOptions.length) {
+          setError('אי אפשר להזין את אותו מועד פעמיים');
+          return;
+        }
+
+        details.poll_deadline = deadlineIso;
+        details.date_options = cleanedOptions;
+      }
     }
 
     setSaving(true);
@@ -155,7 +162,10 @@ function EventForm({
           placeholder="מה מתוכנן, מה להביא..."
         />
 
-        <fieldset style={{ border: 'none', padding: 0, margin: '12px 0' }}>
+        <fieldset
+          hidden={datesLocked}
+          style={{ border: 'none', padding: 0, margin: '12px 0' }}
+        >
           <legend style={styles.label}>סוג תיאום מועד</legend>
           <label style={{ marginLeft: '16px' }}>
             <input
@@ -179,7 +189,11 @@ function EventForm({
           </label>
         </fieldset>
 
-        {dateMode === 'fixed' ? (
+        {datesLocked ? (
+          <p style={styles.muted}>
+            כבר נקבע מועד סופי, ולכן אי אפשר לשנות את המועד.
+          </p>
+        ) : dateMode === 'fixed' ? (
           <div>
             <label style={styles.label} htmlFor="fixed-datetime">
               תאריך ושעה קבועים
