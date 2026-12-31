@@ -7,7 +7,8 @@ import {
   createGroup,
   fetchGroupDetails,
   fetchMyGroups,
-  inviteToGroup
+  inviteToGroup,
+  leaveGroup
 } from '../api';
 
 
@@ -19,7 +20,7 @@ function isGroupAdmin(group, user) {
 
 // סיפורי משתמש 97, 98, 99, 100, 102, 105 – ניהול קבוצות
 // US 169 – כשמגיעים מהתראה על צירוף לקבוצה, הקבוצה נפתחת מיד
-function GroupsSection({ token, user, openGroupId }) {
+function GroupsSection({ token, user, openGroupId, onOpenEvent }) {
   const [groups, setGroups] = useState([]);
   const [groupName, setGroupName] = useState('');
   const [groupDescription, setGroupDescription] = useState('');
@@ -147,6 +148,33 @@ function GroupsSection({ token, user, openGroupId }) {
     }
   };
 
+  // US 104 – עזיבת קבוצה עם אישור (לחברה רגילה בלבד, לא למנהלת)
+  const handleLeaveGroup = async () => {
+    const confirmed = window.confirm(
+      `האם את בטוחה שברצונך לעזוב את הקבוצה "${selectedGroup.name}"?`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setGroupMessage('');
+    try {
+      const data = await leaveGroup(selectedGroup.id, token);
+      setGroups((current) =>
+        current.filter((group) => group.id !== selectedGroup.id)
+      );
+      setSelectedGroup(null);
+      setIsEditing(false);
+      setEditMessage('');
+      setInviteEmail('');
+      setInviteMessage('');
+      setGroupMessage(data.message || 'עזבת את הקבוצה בהצלחה');
+    } catch (error) {
+      setGroupMessage(error.message || 'עזיבת הקבוצה נכשלה');
+    }
+  };
+
   return (
     <section style={{ ...styles.wideCard, marginTop: '24px' }}>
       <h2 style={styles.sectionTitle}>הקבוצות שלי</h2>
@@ -186,6 +214,73 @@ function GroupsSection({ token, user, openGroupId }) {
             <strong>אירועים בקבוצה:</strong>{' '}
             {selectedGroup.events_count ?? 0}
           </p>
+          {/* US 102 (TASK 255) – רשימת חברות הקבוצה עם סימון יוצרת ומנהלת */}
+          <div style={{ marginTop: '14px' }}>
+            <strong>חברות הקבוצה:</strong>
+            <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
+              {(selectedGroup.members || []).map((member) => (
+                <li
+                  key={member.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '6px 0',
+                    borderBottom: '1px solid #f0f1f8'
+                  }}
+                >
+                  <span>{member.name}</span>
+                  {member.is_owner && (
+                    <small style={styles.badge}>יוצרת</small>
+                  )}
+                  {member.is_admin && (
+                    <small style={styles.badge}>מנהלת</small>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* US 102 (TASK 255) – רשימת אירועי הקבוצה עם קישור לעמוד האירוע */}
+          <div style={{ marginTop: '14px' }}>
+            <strong>אירועי הקבוצה:</strong>
+            {(!selectedGroup.events || selectedGroup.events.length === 0) ? (
+              <p style={{ ...styles.muted, margin: '6px 0 0' }}>
+                אין עדיין אירועים משויכים לקבוצה
+              </p>
+            ) : (
+              <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
+                {selectedGroup.events.map((ev) => (
+                  <li
+                    key={ev.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '8px 0',
+                      borderBottom: '1px solid #f0f1f8'
+                    }}
+                  >
+                    <div>
+                      <div><strong>{ev.title}</strong></div>
+                      {ev.organizer_name && (
+                        <small style={styles.muted}>
+                          מארגנת: {ev.organizer_name}
+                        </small>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      style={{ ...styles.linkButton, margin: 0, padding: 0 }}
+                      onClick={() => onOpenEvent && onOpenEvent(ev.id)}
+                    >
+                      לעמוד האירוע
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
           {editMessage && !isEditing && (
             <p aria-live="polite" style={styles.message}>{editMessage}</p>
@@ -245,6 +340,21 @@ function GroupsSection({ token, user, openGroupId }) {
             </form>
           )}
 
+          {!isGroupAdmin(selectedGroup, user) && (
+            <button
+              type="button"
+              style={{
+                ...styles.ghostButton,
+                marginTop: '14px',
+                marginLeft: '8px',
+                color: '#b91c1c',
+                borderColor: '#fca5a5'
+              }}
+              onClick={handleLeaveGroup}
+            >
+              עזיבת קבוצה
+            </button>
+          )}
           <button
             type="button"
             style={{ ...styles.ghostButton, marginTop: '14px' }}

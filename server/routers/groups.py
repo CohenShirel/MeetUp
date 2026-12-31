@@ -227,26 +227,92 @@ def get_group_details(
                     status_code=404,
                     detail="הקבוצה לא נמצאה"
                 )
-        owner_result = (
+# US 102 (TASK 254) – שליפת חברות הקבוצה עם סימון יוצרת ומנהלת
+        members_result = (
             supabase
-            .table("users")
-            .select("full_name")
-            .eq("id", group["owner_id"])
-            .limit(1)
+            .table("group_members")
+            .select("user_id, role")
+            .eq("group_id", group_id)
             .execute()
         )
-        group["owner_name"] = (
-            owner_result.data[0]["full_name"]
-            if owner_result.data
-            else None
+        owner_id = str(group["owner_id"])
+        roles_by_user = {owner_id: "admin"}
+        for row in members_result.data or []:
+            uid = str(row["user_id"])
+            if uid != owner_id:
+                roles_by_user[uid] = row.get("role") or "member"
+
+        member_ids = list(roles_by_user.keys())
+        users_result = (
+            supabase
+            .table("users")
+            .select("id, full_name")
+            .in_("id", member_ids)
+            .execute()
         )
+        users_by_id = {
+            str(u["id"]): u.get("full_name")
+            for u in (users_result.data or [])
+        }
 
+        group["owner_name"] = users_by_id.get(owner_id)
+        group["members"] = [
+            {
+                "id": uid,
+                "name": users_by_id.get(uid) or "משתמשת",
+                "is_owner": uid == owner_id,
+                "is_admin": (uid == owner_id) or (role == "admin"),
+            }
+            for uid, role in roles_by_user.items()
+        ]
+        group["members_count"] = len(group["members"])
 
-        group["members_count"] = _count_group_members(supabase, group)
-        group["events_count"] = _count_group_events(supabase, group_id)
+        # US 102 (TASK 254) – שליפת אירועים המשויכים לקבוצה עם שם מארגנת
+        try:
+            events_result = (
+                supabase
+                .table("events")
+                .select("id, title, organizer_id, created_by")
+                .eq("group_id", group_id)
+                .execute()
+            )
+            events_data = events_result.data or []
+            organizer_ids = list({
+                str(ev.get("organizer_id") or ev.get("created_by"))
+                for ev in events_data
+                if ev.get("organizer_id") or ev.get("created_by")
+            })
+            organizers_by_id = {}
+            if organizer_ids:
+                org_result = (
+                    supabase
+                    .table("users")
+                    .select("id, full_name")
+                    .in_("id", organizer_ids)
+                    .execute()
+                )
+                organizers_by_id = {
+                    str(u["id"]): u.get("full_name")
+                    for u in (org_result.data or [])
+                }
+
+            group["events"] = [
+                {
+                    "id": ev["id"],
+                    "title": ev.get("title") or "אירוע",
+                    "organizer_name": organizers_by_id.get(
+                        str(ev.get("organizer_id") or ev.get("created_by"))
+                    ),
+                }
+                for ev in events_data
+            ]
+            group["events_count"] = len(group["events"])
+        except Exception:
+            group["events"] = []
+            group["events_count"] = 0
 
         return group
-
+    
     except HTTPException:
         raise
 
